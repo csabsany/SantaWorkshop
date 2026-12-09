@@ -17,55 +17,18 @@ public sealed partial class SimulationEngine
         }
 
         var neighbours = World.Elves.Count(o => o != elf && Distance(elf, o) <= 10);
-        if (neighbours < 3)
+        if (neighbours < 2)
         {
             return false;
         }
 
-        int NearestOf(BuildingType type) => World.Buildings
-            .Where(b => b.Type == type)
-            .Select(b => Distance(elf.X, elf.Y, b.X, b.Y))
-            .DefaultIfEmpty(int.MaxValue)
-            .Min();
-
-        const int reach = 24;
-        BuildingType? type = null;
-        if (NearestOf(BuildingType.Storage) > reach && World.Day >= 3)
-        {
-            type = BuildingType.Storage;
-        }
-        else if (NearestOf(BuildingType.Bakery) > reach && NearestOf(BuildingType.Storage) <= reach
-                 && (elf.KnownPlaces.Any(p => p.Concept == Concept.Energy) || elf.Memory.Count(MemoryTypes.Starving) > 0 || Chance(0.2)))
-        {
-            type = BuildingType.Bakery;
-        }
-        else if (NearestOf(BuildingType.Workshop) > reach && NearestOf(BuildingType.Storage) <= reach
-                 && (elf.HasTool || elf.Skill(Activity.Chopping) > 0.25 || Chance(0.15)))
-        {
-            type = BuildingType.Workshop;
-        }
-        else if (neighbours >= 10 * World.Buildings.Count(b => b.Type == BuildingType.ChristmasTree && Distance(elf.X, elf.Y, b.X, b.Y) <= reach))
-        {
-            type = BuildingType.ChristmasTree;
-        }
-
+        var type = ChooseBuildingNeed(elf, neighbours);
         if (type is null)
         {
             return false;
         }
 
-        (int X, int Y)? spot = null;
-        for (var attempt = 0; attempt < 20 && spot is null; attempt++)
-        {
-            var x = elf.X + _rng.Next(-4, 5);
-            var y = elf.Y + _rng.Next(-4, 5);
-            if (World.InBounds(x, y) && World.TileAt(x, y) == TileType.Snow && PileAt(x, y) is null
-                && World.Buildings.All(b => Distance(b.X, b.Y, x, y) >= 3))
-            {
-                spot = (x, y);
-            }
-        }
-
+        var spot = type == BuildingType.Wall ? SettlementCentre(elf) : FreeSpotNear(elf.X, elf.Y, 4, type == BuildingType.House ? 2 : 3);
         if (spot is null)
         {
             return false;
@@ -76,23 +39,34 @@ public sealed partial class SimulationEngine
             BuildingType.Bakery => Concept.Food,
             BuildingType.Workshop => Concept.Tool,
             BuildingType.ChristmasTree => Concept.Friend,
+            BuildingType.Wall => Concept.Danger,
+            BuildingType.Shrine => Concept.Gift,
             _ => Concept.Home
         };
-        var word = elf.Vocabulary.BestWordFor(nameConcept)?.Word ?? InventWord(elf, nameConcept, null);
+        var name = type == BuildingType.House && FamilyName(elf.FamilyId) is { } family
+            ? family
+            : NameGenerator.Capitalize(elf.Vocabulary.BestWordFor(nameConcept)?.Word ?? InventWord(elf, nameConcept, null));
+        var (wood, stone) = type switch
+        {
+            BuildingType.Storage => (18, 0),
+            BuildingType.Workshop => (22, 0),
+            BuildingType.Bakery => (26, 0),
+            BuildingType.House => (12, 0),
+            BuildingType.Wall => (20, 30),
+            BuildingType.Shrine => (15, 15),
+            BuildingType.Castle => (35, 45),
+            _ => (12, 0)
+        };
         var site = new Building
         {
             Id = NewId(),
             Type = type.Value,
-            Name = NameGenerator.Capitalize(word),
+            Name = name,
             X = spot.Value.X,
             Y = spot.Value.Y,
-            WoodRequired = type switch
-            {
-                BuildingType.Storage => 18,
-                BuildingType.Workshop => 22,
-                BuildingType.Bakery => 26,
-                _ => 12
-            },
+            WoodRequired = wood,
+            StoneRequired = stone,
+            OwnerFamilyId = type == BuildingType.House ? elf.FamilyId : null,
             FounderId = elf.Id,
             FoundedDay = World.Day
         };
@@ -107,15 +81,155 @@ public sealed partial class SimulationEngine
         return true;
     }
 
+    /// <summary>
+    /// Every building answers a need the proposing elf itself perceives: a family without a roof, memories of
+    /// wolf attacks, gifts that fell from the sky, a leader with a large village.
+    /// </summary>
+    private BuildingType? ChooseBuildingNeed(Elf elf, int neighbours)
+    {
+        const int reach = 24;
+        int NearestOf(BuildingType type) => World.Buildings
+            .Where(b => b.Type == type)
+            .Select(b => Distance(elf.X, elf.Y, b.X, b.Y))
+            .DefaultIfEmpty(int.MaxValue)
+            .Min();
+
+        var nearby = World.Buildings.Count(b => b.Completed && Distance(elf.X, elf.Y, b.X, b.Y) <= 10);
+        var candidates = new List<BuildingType>();
+        if (NearestOf(BuildingType.Storage) > reach && World.Day >= 3)
+        {
+            candidates.Add(BuildingType.Storage);
+        }
+
+        if (elf.FamilyId is { } familyId && !elf.IsChild
+            && World.Elves.Count(e => e.FamilyId == familyId) >= 3
+            && !World.Buildings.Any(b => b.Type == BuildingType.House && b.OwnerFamilyId == familyId))
+        {
+            candidates.Add(BuildingType.House);
+        }
+
+        if (NearestOf(BuildingType.Bakery) > reach && NearestOf(BuildingType.Storage) <= reach
+            && (elf.KnownPlaces.Any(p => p.Concept == Concept.Energy) || elf.Memory.Count(MemoryTypes.Starving) > 0 || Chance(0.2)))
+        {
+            candidates.Add(BuildingType.Bakery);
+        }
+
+        if (NearestOf(BuildingType.Workshop) > reach && NearestOf(BuildingType.Storage) <= reach
+            && (elf.HasTool || elf.Skill(Activity.Chopping) > 0.25 || Chance(0.15)))
+        {
+            candidates.Add(BuildingType.Workshop);
+        }
+
+        var fear = elf.Memory.Count(MemoryTypes.WasAttacked) + elf.Memory.Entries.Count(m => m.Description == "Saw a wolf");
+        if (fear >= 2 && nearby >= 5 && NearestOf(BuildingType.Wall) > 15)
+        {
+            candidates.Add(BuildingType.Wall);
+        }
+
+        if (NearestOf(BuildingType.Shrine) > reach && World.Elves.Count >= 12
+            && (elf.Memory.Count(MemoryTypes.SkyGift) >= 2 || World.Traditions.Any(t => t.Active)))
+        {
+            candidates.Add(BuildingType.Shrine);
+        }
+
+        if (World.AdmiredElfId == elf.Id && NearestOf(BuildingType.Castle) > 30 && nearby >= 8
+            && NearestOf(BuildingType.Wall) <= 15 && World.Elves.Count >= 25)
+        {
+            candidates.Add(BuildingType.Castle);
+        }
+
+        if (neighbours >= 10 * World.Buildings.Count(b => b.Type == BuildingType.ChristmasTree && Distance(elf.X, elf.Y, b.X, b.Y) <= reach))
+        {
+            candidates.Add(BuildingType.ChristmasTree);
+        }
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        return Chance(0.7) ? candidates[0] : candidates[_rng.Next(candidates.Count)];
+    }
+
+    private (int X, int Y)? FreeSpotNear(int cx, int cy, int range, int spacing)
+    {
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            var x = cx + _rng.Next(-range, range + 1);
+            var y = cy + _rng.Next(-range, range + 1);
+            if (World.InBounds(x, y) && World.TileAt(x, y) == TileType.Snow && PileAt(x, y) is null && FieldAt(x, y) is null
+                && Reachable(cx, cy, x, y) && World.Buildings.All(b => Distance(b.X, b.Y, x, y) >= spacing))
+            {
+                return (x, y);
+            }
+        }
+
+        return null;
+    }
+
+    private (int X, int Y)? SettlementCentre(Elf elf)
+    {
+        var around = World.Buildings.Where(b => b.Completed && Distance(elf.X, elf.Y, b.X, b.Y) <= 12).ToList();
+        if (around.Count == 0)
+        {
+            return null;
+        }
+
+        var cx = (int)around.Average(b => b.X);
+        var cy = (int)around.Average(b => b.Y);
+        for (var radius = 0; radius <= 4; radius++)
+        {
+            if (FreeSpotNear(cx, cy, radius, 2) is { } spot)
+            {
+                return spot;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>A completed wall becomes a ring of wall tiles around the village. Elves pass through its gates; animals cannot.</summary>
+    private void RaiseWallRing(Building wall)
+    {
+        var inside = World.Buildings.Where(b => b != wall && b.Completed && Distance(b.X, b.Y, wall.X, wall.Y) <= 12).ToList();
+        var radius = Math.Clamp(inside.Select(b => Math.Sqrt(Math.Pow(b.X - wall.X, 2) + Math.Pow(b.Y - wall.Y, 2))).DefaultIfEmpty(3).Max() + 2.5, 5, 12);
+        for (var y = (int)(wall.Y - radius - 1); y <= wall.Y + radius + 1; y++)
+        {
+            for (var x = (int)(wall.X - radius - 1); x <= wall.X + radius + 1; x++)
+            {
+                var distance = Math.Sqrt(Math.Pow(x - wall.X, 2) + Math.Pow(y - wall.Y, 2));
+                if (Math.Abs(distance - radius) < 0.55 && World.InBounds(x, y)
+                    && World.TileAt(x, y) is TileType.Snow or TileType.Forest or TileType.Ice
+                    && FieldAt(x, y) is null && BuildingAt(x, y) is null)
+                {
+                    World.SetTile(x, y, TileType.Wall);
+                }
+            }
+        }
+    }
+
     private void CompleteBuilding(Building building)
     {
         building.Completed = true;
         building.CompletedDay = World.Day;
-        World.SetTile(building.X, building.Y, Building.TileFor(building.Type));
+        if (building.Type == BuildingType.Wall)
+        {
+            RaiseWallRing(building);
+        }
+        else
+        {
+            World.SetTile(building.X, building.Y, Building.TileFor(building.Type));
+        }
+
         TerrainVersion++;
 
         var first = Milestone($"first-building-{building.Type}");
-        if (first)
+        if (first && building.Type is BuildingType.Wall or BuildingType.Shrine or BuildingType.Castle)
+        {
+            Log(EventCategory.Building, EventImportance.Major, $"{building.Type.ToString().ToLowerInvariant()}.first",
+                building.Name, building.Builders.Count.ToString());
+        }
+        else if (first)
         {
             Log(EventCategory.Building, EventImportance.Major, "build.first", $"§b.{building.Type}", building.Name, building.Builders.Count.ToString());
         }
@@ -173,6 +287,11 @@ public sealed partial class SimulationEngine
         }
 
         var probability = 0.18 * (a.Personality.Sociability + b.Personality.Sociability) / 2 + 0.05;
+        if (World.Elves.Count < 15)
+        {
+            // A dwindling group: every child matters more.
+            probability *= 2.5;
+        }
         bool Committed(Elf e, Elf other) => e.PartnerId is { } partner && partner != other.Id && World.FindElf(partner) is not null;
         if (Committed(a, b) || Committed(b, a))
         {
@@ -352,6 +471,7 @@ public sealed partial class SimulationEngine
         AnalyseLeadership();
         AnalyseSpecialists();
         AnalyseTraditions();
+        AnalyseSettlements();
         RecordStatistics();
     }
 
@@ -359,7 +479,7 @@ public sealed partial class SimulationEngine
     {
         foreach (var tree in World.Buildings)
         {
-            if (!tree.Completed || tree.Type != BuildingType.ChristmasTree)
+            if (!IsGatheringPlace(tree))
             {
                 continue;
             }
@@ -391,6 +511,7 @@ public sealed partial class SimulationEngine
             {
                 Log(EventCategory.Birth, EventImportance.Minor, "grownup", elf.Name);
                 InheritFarming(elf);
+                InheritHunting(elf);
             }
 
             if (elf.Age > elf.MaxAge && Chance(0.12))
@@ -402,11 +523,105 @@ public sealed partial class SimulationEngine
 
     private void RotFood()
     {
-        foreach (var pile in World.Piles.Where(p => p.Type == ResourceType.Berry && World.Day - p.CreatedDay > 12).ToList())
+        foreach (var pile in World.Piles.ToList())
         {
+            if (FoodInfo.ShelfLife(pile.Type) is not { } life || World.Day - pile.CreatedDay <= life)
+            {
+                continue;
+            }
+
             World.Piles.Remove(pile);
-            MaybeSprout(pile.X, pile.Y, 0.35);
+            if (pile.Type == ResourceType.Berry)
+            {
+                MaybeSprout(pile.X, pile.Y, 0.35);
+            }
         }
+    }
+
+    /// <summary>
+    /// Groups buildings that stand close together. A group with a house is a village, a large one a town.
+    /// The name comes from the elves' own word for home in that area.
+    /// </summary>
+    private void AnalyseSettlements()
+    {
+        var buildings = World.Buildings.Where(b => b.Completed).ToList();
+        var group = new int[buildings.Count];
+        for (var i = 0; i < group.Length; i++)
+        {
+            group[i] = i;
+        }
+
+        int Root(int i) => group[i] == i ? i : group[i] = Root(group[i]);
+        for (var i = 0; i < buildings.Count; i++)
+        {
+            for (var j = i + 1; j < buildings.Count; j++)
+            {
+                if (Distance(buildings[i].X, buildings[i].Y, buildings[j].X, buildings[j].Y) <= 7)
+                {
+                    group[Root(i)] = Root(j);
+                }
+            }
+        }
+
+        foreach (var cluster in Enumerable.Range(0, buildings.Count).GroupBy(Root).Select(g => g.Select(i => buildings[i]).ToList()))
+        {
+            var houses = cluster.Count(b => b.Type == BuildingType.House);
+            if (cluster.Count < 4 || houses == 0)
+            {
+                continue;
+            }
+
+            var cx = (int)cluster.Average(b => b.X);
+            var cy = (int)cluster.Average(b => b.Y);
+            var kind = cluster.Count >= 12 && houses >= 3 ? SettlementKind.Town : SettlementKind.Village;
+            var settlement = World.Settlements.Where(s => Distance(s.X, s.Y, cx, cy) <= 10).MinBy(s => Distance(s.X, s.Y, cx, cy));
+            if (settlement is null)
+            {
+                settlement = new Settlement
+                {
+                    Id = NewId(), Name = SettlementName(cx, cy), Kind = kind, X = cx, Y = cy, FoundedDay = World.Day
+                };
+                World.Settlements.Add(settlement);
+                var first = Milestone("first-village");
+                Log(EventCategory.Society, first ? EventImportance.Major : EventImportance.Normal,
+                    first ? "village.first" : "village", settlement.Name, cluster.Count.ToString());
+            }
+            else if (kind == SettlementKind.Town && settlement.Kind == SettlementKind.Village)
+            {
+                settlement.Kind = SettlementKind.Town;
+                Log(EventCategory.Society, Milestone("first-town") ? EventImportance.Major : EventImportance.Normal,
+                    "town", settlement.Name, cluster.Count.ToString());
+            }
+
+            settlement.X = cx;
+            settlement.Y = cy;
+            settlement.Buildings = cluster.Count;
+            settlement.LastSeenDay = World.Day;
+        }
+
+        foreach (var abandoned in World.Settlements.Where(s => World.Day - s.LastSeenDay > 30).ToList())
+        {
+            World.Settlements.Remove(abandoned);
+            Log(EventCategory.Society, EventImportance.Normal, "village.abandoned", abandoned.Name);
+        }
+    }
+
+    private string SettlementName(int x, int y)
+    {
+        var words = World.Elves.Where(e => Distance(e.X, e.Y, x, y) <= 15)
+            .Select(e => e.Vocabulary.BestWordFor(Concept.Home)?.Word)
+            .Where(w => w is not null)
+            .GroupBy(w => w!)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .ToList();
+        var name = NameGenerator.Capitalize(words.FirstOrDefault() ?? SimConstants.Syllables[_rng.Next(8)] + SimConstants.Syllables[_rng.Next(8)]);
+        while (World.Settlements.Any(s => s.Name == name))
+        {
+            name += SimConstants.Syllables[_rng.Next(SimConstants.Syllables.Length)];
+        }
+
+        return name;
     }
 
     private void AnalyseLexicon()
@@ -559,6 +774,8 @@ public sealed partial class SimulationEngine
         Activity.Crafting => "toolmaker",
         Activity.Exploring => "explorer",
         Activity.Farming => "farmer",
+        Activity.Hunting => "hunter",
+        Activity.Mining => "stonemason",
         _ => "storyteller"
     };
 

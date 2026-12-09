@@ -16,6 +16,7 @@ public sealed partial class SimulationEngine
     {
         World = world;
         _rng = new Random(seed ?? HashCode.Combine(world.Seed, world.Tick, Environment.TickCount));
+        RebuildComponents();
         RecomputeInfluence();
     }
 
@@ -80,6 +81,7 @@ public sealed partial class SimulationEngine
         }
 
         Log(EventCategory.Player, EventImportance.Minor, key, pile.X.ToString(), pile.Y.ToString());
+        AnswerAtShrine(pile.X, pile.Y);
         var concept = ConceptFor(type);
         foreach (var elf in World.Elves)
         {
@@ -93,15 +95,46 @@ public sealed partial class SimulationEngine
 
     // ---------------------------------------------------------------- Environment
 
+    /// <summary>
+    /// A gift that falls near a shrine while elves are gathered there feels like an answer from the sky.
+    /// The elves cannot know the player exists; this is how belief can take root.
+    /// </summary>
+    private void AnswerAtShrine(int x, int y)
+    {
+        var shrine = World.Buildings.FirstOrDefault(b => b.Completed && b.Type == BuildingType.Shrine && Distance(b.X, b.Y, x, y) <= 8);
+        if (shrine is null)
+        {
+            return;
+        }
+
+        var worshippers = World.Elves.Where(e => e.Action == ElfAction.Gathering && e.TargetId == shrine.Id
+                                                 && Distance(e.X, e.Y, shrine.X, shrine.Y) <= 3).ToList();
+        if (worshippers.Count < 2)
+        {
+            return;
+        }
+
+        foreach (var elf in worshippers)
+        {
+            elf.Happiness = Math.Min(1, elf.Happiness + 0.2);
+            Remember(elf, "Answered", Guid.Empty, "The sky answered at the shrine", 0.8);
+            elf.GatheringHabit[World.Hour] = Math.Min(1, (elf.GatheringHabit.TryGetValue(World.Hour, out var h) ? h : 0) + 0.3);
+        }
+
+        var first = Milestone("sky-answered");
+        Log(EventCategory.Society, first ? EventImportance.Major : EventImportance.Minor,
+            first ? "sky.answered.first" : "sky.answered", worshippers.Count.ToString(), shrine.Name);
+    }
+
     private void UpdateEnvironment()
     {
-        var berryPiles = 0;
+        var plantPiles = 0;
         var magicPiles = 0;
         foreach (var pile in World.Piles)
         {
-            if (pile.Type == ResourceType.Berry)
+            if (FoodInfo.IsPlantFood(pile.Type))
             {
-                berryPiles++;
+                plantPiles++;
             }
             else if (pile.Type == ResourceType.Magic && !pile.FromSky)
             {
@@ -109,16 +142,22 @@ public sealed partial class SimulationEngine
             }
         }
 
-        // Berries grow in forests.
-        for (var attempt = 0; attempt < 5 && berryPiles < 220; attempt++)
+        // Berries, mushrooms and nuts grow in forests; nuts at the sunny forest edge.
+        for (var attempt = 0; attempt < 5 && plantPiles < 220; attempt++)
         {
             var x = _rng.Next(World.Width);
             var y = _rng.Next(World.Height);
-            if (World.TileAt(x, y) == TileType.Forest && PileAt(x, y) is null)
+            if (World.TileAt(x, y) != TileType.Forest || PileAt(x, y) is not null)
             {
-                AddPile(x, y, ResourceType.Berry, 1 + _rng.Next(3), fromSky: false);
-                berryPiles++;
+                continue;
             }
+
+            var roll = _rng.NextDouble();
+            var type = roll < 0.55 ? ResourceType.Berry
+                : roll < 0.8 ? ResourceType.Mushroom
+                : CountNeighbours(x, y, TileType.Snow) > 0 ? ResourceType.Nut : ResourceType.Berry;
+            AddPile(x, y, type, 1 + _rng.Next(type == ResourceType.Nut ? 2 : 3), fromSky: false);
+            plantPiles++;
         }
 
         // Natural Christmas magic occasionally condenses on ice.
@@ -343,11 +382,11 @@ public sealed partial class SimulationEngine
         return null;
     }
 
-    private static bool IsFood(ResourceType type) => type is ResourceType.Berry or ResourceType.Cookie;
+    private static bool IsFood(ResourceType type) => FoodInfo.IsFood(type);
 
     internal static Concept ConceptFor(ResourceType type) => type switch
     {
-        ResourceType.Cookie or ResourceType.Berry => Concept.Food,
+        _ when FoodInfo.IsFood(type) => Concept.Food,
         ResourceType.Magic => Concept.Energy,
         ResourceType.Gift => Concept.Gift,
         ResourceType.Tool => Concept.Tool,
@@ -358,6 +397,10 @@ public sealed partial class SimulationEngine
     {
         ResourceType.Cookie => "cookies",
         ResourceType.Berry => "berries",
+        ResourceType.Mushroom => "mushrooms",
+        ResourceType.Nut => "nuts",
+        ResourceType.Meat => "meat",
+        ResourceType.Stone => "stone",
         ResourceType.Magic => "Christmas magic",
         ResourceType.Wood => "wood",
         ResourceType.Gift => "gifts",

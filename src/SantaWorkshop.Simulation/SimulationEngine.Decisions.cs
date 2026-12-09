@@ -45,7 +45,7 @@ public sealed partial class SimulationEngine
         }
 
         var lonely = Math.Clamp((World.Tick - elf.LastSocialTick) / 36.0, 0, 1.5);
-        _options.Add((ElfAction.Socialize, p.Sociability * 0.55 * lonely * (1 - elf.Hunger)));
+        _options.Add((ElfAction.Socialize, p.Sociability * 0.7 * lonely * (1 - elf.Hunger)));
 
         var habit = elf.GatheringHabit.TryGetValue(World.Hour, out var h) ? h : 0;
         var socialNeed = Math.Clamp((World.Tick - elf.LastSocialTick) / 20.0, 0, 1) * Math.Max(0, 1 - elf.Hunger * 1.4) * (IsNight ? 0.3 : 1);
@@ -58,10 +58,26 @@ public sealed partial class SimulationEngine
             if (site is not null)
             {
                 var work = 0.3 + 0.45 * Math.Max(elf.Skill(Activity.Building), elf.Skill(Activity.Chopping)) + (1 - p.Curiosity) * 0.2;
-                _options.Add(elf.Count(ResourceType.Wood) > 0 ? (ElfAction.Build, work + 0.35) : (ElfAction.GatherWood, work));
+                var canDeliver = (site.NeedsWood && elf.Count(ResourceType.Wood) > 0) || (site.NeedsStone && elf.Count(ResourceType.Stone) > 0);
+                if (canDeliver)
+                {
+                    _options.Add((ElfAction.Build, work + 0.35));
+                }
+                else
+                {
+                    if (site.NeedsWood)
+                    {
+                        _options.Add((ElfAction.GatherWood, work));
+                    }
+
+                    if (site.NeedsStone)
+                    {
+                        _options.Add((ElfAction.Mine, work - 0.05 + elf.Skill(Activity.Mining) * 0.45));
+                    }
+                }
             }
 
-            if (NearestBuilding(elf, BuildingType.Bakery, b => b.Count(ResourceType.Magic) > 0 || b.Count(ResourceType.Berry) >= 2) is not null)
+            if (NearestBuilding(elf, BuildingType.Bakery, b => b.Count(ResourceType.Magic) > 0 || PlantFood(b) >= 2) is not null)
             {
                 _options.Add((ElfAction.Bake, 0.22 + elf.Skill(Activity.Baking) * 0.75));
             }
@@ -102,6 +118,7 @@ public sealed partial class SimulationEngine
 
         _options.Add((ElfAction.Farm, FarmScore(elf)));
         _options.Add((ElfAction.TendAnimal, TendScore(elf)));
+        _options.Add((ElfAction.Hunt, HuntScore(elf)));
 
         for (var i = 0; i < _options.Count; i++)
         {
@@ -172,6 +189,7 @@ public sealed partial class SimulationEngine
         elf.FoodCarried >= 3
         || (elf.Count(ResourceType.Magic) > 0 && elf.Energy > 0.6)
         || (elf.Count(ResourceType.Wood) > 0 && !siteNeedsWood)
+        || (elf.Count(ResourceType.Stone) > 0 && NearestSite(elf, s => s.NeedsStone) is null)
         || elf.Count(ResourceType.Tool) > 0;
 
     private void SetAction(Elf elf, ElfAction action, int x, int y, Guid? targetId, int timeout)
@@ -208,6 +226,8 @@ public sealed partial class SimulationEngine
         ElfAction.GiveGift => BeginGiveGift(elf),
         ElfAction.Farm => BeginFarm(elf),
         ElfAction.TendAnimal => BeginTend(elf),
+        ElfAction.Hunt => BeginHunt(elf),
+        ElfAction.Mine => BeginMine(elf),
         _ => false
     };
 
@@ -268,8 +288,13 @@ public sealed partial class SimulationEngine
     {
         if (elf.Energy > 0.15)
         {
-            var shelter = NearestKnownBuilding(elf, b => b.Completed && b.Type != BuildingType.ChristmasTree);
-            if (shelter is not null && Distance(elf.X, elf.Y, shelter.X, shelter.Y) <= 14)
+            // Families sleep in their own house; the admired leader in the castle.
+            var home = World.Buildings.FirstOrDefault(b => b.Completed
+                && ((b.Type == BuildingType.House && b.OwnerFamilyId is not null && b.OwnerFamilyId == elf.FamilyId)
+                    || (b.Type == BuildingType.Castle && World.AdmiredElfId == elf.Id))
+                && Distance(elf.X, elf.Y, b.X, b.Y) <= 25);
+            var shelter = home ?? NearestKnownBuilding(elf, b => b.Completed && b.Type is not (BuildingType.ChristmasTree or BuildingType.Wall));
+            if (shelter is not null && Distance(elf.X, elf.Y, shelter.X, shelter.Y) <= (home is null ? 14 : 25))
             {
                 SetAction(elf, ElfAction.Rest, shelter.X + _rng.Next(-1, 2), shelter.Y + _rng.Next(-1, 2), shelter.Id, 60);
                 return true;
@@ -318,9 +343,11 @@ public sealed partial class SimulationEngine
         return true;
     }
 
+    private static bool IsGatheringPlace(Building b) => b.Completed && b.Type is BuildingType.ChristmasTree or BuildingType.Shrine;
+
     private bool BeginGathering(Elf elf)
     {
-        var tree = NearestKnownBuilding(elf, b => b.Completed && b.Type == BuildingType.ChristmasTree);
+        var tree = NearestKnownBuilding(elf, IsGatheringPlace);
         if (tree is null || Distance(elf.X, elf.Y, tree.X, tree.Y) > 40)
         {
             return false;
@@ -340,21 +367,10 @@ public sealed partial class SimulationEngine
     private (int X, int Y) RandomDestination(Elf elf, int minDistance, int maxDistance)
     {
         var cautious = elf.Personality.Courage < 0.5;
-        (int, int) fallback = (elf.X, elf.Y);
-        for (var attempt = 0; attempt < 6; attempt++)
-        {
-            var angle = _rng.NextDouble() * Math.PI * 2;
-            var distance = minDistance + _rng.NextDouble() * (maxDistance - minDistance);
-            var x = Math.Clamp(elf.X + (int)Math.Round(Math.Cos(angle) * distance), 0, World.Width - 1);
-            var y = Math.Clamp(elf.Y + (int)Math.Round(Math.Sin(angle) * distance), 0, World.Height - 1);
-            fallback = (x, y);
-            if (!cautious || !elf.KnownPlaces.Any(p => p.Concept == Concept.Danger && Distance(p.X, p.Y, x, y) <= 4))
-            {
-                return (x, y);
-            }
-        }
-
-        return fallback;
+        return RandomReachable(elf.X, elf.Y, minDistance, maxDistance,
+                   (x, y) => !cautious || !elf.KnownPlaces.Any(p => p.Concept == Concept.Danger && Distance(p.X, p.Y, x, y) <= 4))
+               ?? RandomReachable(elf.X, elf.Y, 2, maxDistance)
+               ?? (elf.X, elf.Y);
     }
 
     private bool BeginGatherWood(Elf elf)
@@ -387,13 +403,59 @@ public sealed partial class SimulationEngine
 
     private bool BeginBuild(Elf elf)
     {
-        var site = NearestSite(elf);
+        var site = NearestSite(elf, s => (s.NeedsWood && elf.Count(ResourceType.Wood) > 0)
+                                         || (s.NeedsStone && elf.Count(ResourceType.Stone) > 0));
         if (site is null)
         {
             return false;
         }
 
         SetAction(elf, ElfAction.Build, site.X, site.Y, site.Id, 60);
+        return true;
+    }
+
+    private (int X, int Y)? NearestRockFace(Elf elf, int radius)
+    {
+        for (var r = 1; r <= radius; r++)
+        {
+            for (var dy = -r; dy <= r; dy++)
+            {
+                for (var dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r)
+                    {
+                        continue;
+                    }
+
+                    var x = elf.X + dx;
+                    var y = elf.Y + dy;
+                    if (Reachable(elf.X, elf.Y, x, y) && CountNeighbours(x, y, TileType.Rock) > 0)
+                    {
+                        return (x, y);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private bool BeginMine(Elf elf)
+    {
+        var store = NearestKnownBuilding(elf, b => b.Completed && b.Count(ResourceType.Stone) > 0);
+        if (store is not null && Distance(elf.X, elf.Y, store.X, store.Y) <= 20)
+        {
+            SetAction(elf, ElfAction.Collect, store.X, store.Y, store.Id, 40);
+            return true;
+        }
+
+        var face = NearestRockFace(elf, 18);
+        if (face is null)
+        {
+            return false;
+        }
+
+        SetAction(elf, ElfAction.Mine, face.Value.X, face.Value.Y, null, 60);
         return true;
     }
 
@@ -425,6 +487,11 @@ public sealed partial class SimulationEngine
         if (target is null && elf.FoodCarried >= 2)
         {
             target = NearestKnownBuilding(elf, b => b.Completed && b.Type is BuildingType.Storage or BuildingType.Bakery);
+        }
+
+        if (target is null && elf.Count(ResourceType.Stone) > 0)
+        {
+            target = NearestBuilding(elf, BuildingType.Storage, null);
         }
 
         if (target is null)
@@ -522,19 +589,19 @@ public sealed partial class SimulationEngine
                                        && (predicate is null || predicate(b)));
 
     /// <summary>Construction sites are noticed from afar: the hammering can be heard across the snow.</summary>
-    private Building? NearestSite(Elf elf)
+    private Building? NearestSite(Elf elf, Func<Building, bool>? predicate = null)
     {
         Building? best = null;
         var bestDistance = 36;
         foreach (var building in World.Buildings)
         {
-            if (building.Completed)
+            if (building.Completed || (predicate is not null && !predicate(building)))
             {
                 continue;
             }
 
             var distance = Distance(elf.X, elf.Y, building.X, building.Y);
-            if (distance < bestDistance)
+            if (distance < bestDistance && Reachable(elf.X, elf.Y, building.X, building.Y))
             {
                 bestDistance = distance;
                 best = building;
@@ -543,6 +610,9 @@ public sealed partial class SimulationEngine
 
         return best;
     }
+
+    private static int PlantFood(Building building) =>
+        building.Count(ResourceType.Berry) + building.Count(ResourceType.Mushroom) + building.Count(ResourceType.Nut);
 
     private ResourcePile? NearestVisiblePile(Elf elf, Func<ResourcePile, bool> predicate)
     {
@@ -578,7 +648,7 @@ public sealed partial class SimulationEngine
 
                     var x = elf.X + dx;
                     var y = elf.Y + dy;
-                    if (World.InBounds(x, y) && World.TileAt(x, y) == type && _rng.Next(++count) == 0)
+                    if (World.InBounds(x, y) && World.TileAt(x, y) == type && Reachable(elf.X, elf.Y, x, y) && _rng.Next(++count) == 0)
                     {
                         found = (x, y);
                     }

@@ -40,6 +40,8 @@ public class WorldState
 
     public List<Animal> Animals { get; set; } = [];
 
+    public List<Settlement> Settlements { get; set; } = [];
+
     public List<WorldEvent> Events { get; set; } = [];
 
     public List<StatsSample> History { get; set; } = [];

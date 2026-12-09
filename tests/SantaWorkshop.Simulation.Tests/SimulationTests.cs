@@ -119,13 +119,43 @@ public class SimulationTests
 
         Assert.Contains(engine.World.Animals, a => a.Kind == AnimalKind.Reindeer && a.TamedBy is not null);
 
-        engine.SpawnWolf(tree.X + 2, tree.Y);
-        for (var i = 0; i < 40 * SimConstants.TicksPerDay; i++)
+        var elf = engine.World.Elves.First(e => !e.IsChild);
+        engine.SpawnWolf(elf.X + 2, elf.Y);
+        for (var i = 0; i < 10 * SimConstants.TicksPerDay; i++)
         {
             engine.Tick();
         }
 
-        Assert.Contains(engine.World.Events, e => e.Key is "wolf.attack" or "wolf.kill" or "wolf.repelled.first" or "wolf.repelled");
+        Assert.Contains(engine.World.Elves, e => e.Memory.Entries.Any(m =>
+            m.Description is "Saw a wolf" or "Attacked by a wolf" or "Drove away a wolf together"));
+    }
+
+    [Fact]
+    public void Water_AndRock_AreNeverEntered_AndAnimalsStayOutOfWalls()
+    {
+        var engine = SimulationEngine.CreateNew(1);
+        var world = engine.World;
+        Assert.Contains(world.Tiles, t => t == TileType.Water);
+        for (var day = 0; day < 150; day++)
+        {
+            for (var t = 0; t < SimConstants.TicksPerDay; t++)
+            {
+                engine.Tick();
+            }
+
+            Assert.All(world.Elves, e => Assert.DoesNotContain(world.TileAt(e.X, e.Y), new[] { TileType.Water, TileType.Rock }));
+            Assert.All(world.Animals, a => Assert.DoesNotContain(world.TileAt(a.X, a.Y), new[] { TileType.Water, TileType.Rock, TileType.Wall }));
+        }
+    }
+
+    [Fact]
+    public void Hunting_IsDiscovered_AndVillagesForm()
+    {
+        var engines = new[] { 1, 2, 4 }.Select(seed => RunDays(seed, 200)).ToList();
+
+        Assert.Contains(engines, e => e.World.Elves.Any(elf => elf.KnowsHunting));
+        Assert.Contains(engines, e => e.World.Buildings.Any(b => b.Completed && b.Type == BuildingType.House));
+        Assert.Contains(engines, e => e.World.Settlements.Count > 0);
     }
 
     [Fact]

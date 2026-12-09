@@ -36,6 +36,9 @@
             <button class="@(_toastsEnabled ? "active-soft" : "")" @onclick="ToggleToasts" title="@Ui.T("toastsTitle")">
                 @(_toastsEnabled ? "🔔" : "🔕") @Ui.T("toasts")
             </button>
+            <button class="@(_soundEnabled ? "active-soft" : "")" @onclick="ToggleSoundAsync" title="@Ui.T("soundTitle")">
+                @(_soundEnabled ? "🔊" : "🔈") @Ui.T("sound")
+            </button>
             <button @onclick="ToggleLanguageAsync" title="@Ui.T("langTitle")">@(Ui.IsHungarian ? "🇬🇧 EN" : "🇭🇺 HU")</button>
         </div>
 

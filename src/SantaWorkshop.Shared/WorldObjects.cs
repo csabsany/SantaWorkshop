@@ -35,6 +35,13 @@ public class Building
 
     public int WoodDelivered { get; set; }
 
+    public int StoneRequired { get; set; }
+
+    public int StoneDelivered { get; set; }
+
+    /// <summary>For houses: the family that lives here.</summary>
+    public Guid? OwnerFamilyId { get; set; }
+
     public bool Completed { get; set; }
 
     public Guid FounderId { get; set; }
@@ -62,15 +69,62 @@ public class Building
         return true;
     }
 
-    public int FoodStored => Count(ResourceType.Cookie) + Count(ResourceType.Berry);
+    public int FoodStored
+    {
+        get
+        {
+            var total = 0;
+            foreach (var (type, count) in Inventory)
+            {
+                if (FoodInfo.IsFood(type))
+                {
+                    total += count;
+                }
+            }
+
+            return total;
+        }
+    }
+
+    public double Progress => WoodRequired + StoneRequired == 0
+        ? 1
+        : (double)(Math.Min(WoodDelivered, WoodRequired) + Math.Min(StoneDelivered, StoneRequired)) / (WoodRequired + StoneRequired);
+
+    public bool NeedsWood => !Completed && WoodDelivered < WoodRequired;
+
+    public bool NeedsStone => !Completed && StoneDelivered < StoneRequired;
 
     public static TileType TileFor(BuildingType type) => type switch
     {
         BuildingType.Storage => TileType.Storage,
         BuildingType.Workshop => TileType.Workshop,
         BuildingType.Bakery => TileType.Bakery,
+        BuildingType.House => TileType.House,
+        BuildingType.Wall => TileType.Wall,
+        BuildingType.Shrine => TileType.Shrine,
+        BuildingType.Castle => TileType.Castle,
         _ => TileType.ChristmasTree
     };
+}
+
+/// <summary>A cluster of buildings the chronicle recognises as a village or town.</summary>
+public class Settlement
+{
+    public Guid Id { get; set; }
+
+    public string Name { get; set; } = "";
+
+    public SettlementKind Kind { get; set; }
+
+    public int X { get; set; }
+
+    public int Y { get; set; }
+
+    public int FoundedDay { get; set; }
+
+    public int Buildings { get; set; }
+
+    public int LastSeenDay { get; set; }
 }
 
 public class Family

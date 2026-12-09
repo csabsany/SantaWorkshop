@@ -28,10 +28,30 @@ public sealed partial class SimulationEngine
         Log(EventCategory.Player, EventImportance.Minor, "player.wolf", wolf.X.ToString(), wolf.Y.ToString());
     }
 
+    public void SpawnLokatepe(int x, int y) => SpawnGroup(AnimalKind.Lokatepe, x, y, 4, "player.lokatepe");
+
+    public void SpawnVezero(int x, int y) => SpawnGroup(AnimalKind.Vezero, x, y, 3, "player.vezero");
+
+    private void SpawnGroup(AnimalKind kind, int x, int y, int count, string key)
+    {
+        var first = AddAnimal(kind, x, y);
+        for (var i = 1; i < count; i++)
+        {
+            AddAnimal(kind, first.X + _rng.Next(-2, 3), first.Y + _rng.Next(-2, 3));
+        }
+
+        Log(EventCategory.Player, EventImportance.Minor, key, first.X.ToString(), first.Y.ToString());
+    }
+
     private Animal AddAnimal(AnimalKind kind, int x, int y)
     {
         x = Math.Clamp(x, 0, World.Width - 1);
         y = Math.Clamp(y, 0, World.Height - 1);
+        if (!AnimalWalkable(x, y))
+        {
+            TryNearestWalkable(ref x, ref y);
+        }
+
         var animal = new Animal
         {
             Id = NewId(),
@@ -41,7 +61,13 @@ public sealed partial class SimulationEngine
             TargetX = x,
             TargetY = y,
             BornDay = World.Day,
-            MaxAge = kind == AnimalKind.Reindeer ? 300 + _rng.Next(150) : 400
+            MaxAge = kind switch
+            {
+                AnimalKind.Reindeer => 300 + _rng.Next(150),
+                AnimalKind.Lokatepe => 120 + _rng.Next(60),
+                AnimalKind.Vezero => 500 + _rng.Next(200),
+                _ => 400
+            }
         };
         World.Animals.Add(animal);
         return animal;
@@ -86,32 +112,128 @@ public sealed partial class SimulationEngine
     {
         foreach (var animal in World.Animals.ToArray())
         {
-            if (animal.Kind == AnimalKind.Reindeer)
+            switch (animal.Kind)
             {
-                UpdateReindeer(animal);
-            }
-            else
-            {
-                UpdateWolf(animal);
+                case AnimalKind.Reindeer:
+                    UpdateReindeer(animal);
+                    break;
+                case AnimalKind.Wolf:
+                    UpdateWolf(animal);
+                    break;
+                case AnimalKind.Lokatepe:
+                    UpdateLokatepe(animal);
+                    break;
+                default:
+                    UpdateVezero(animal);
+                    break;
             }
         }
     }
 
-    private void StepAnimal(Animal animal)
+    private bool Moves(Animal animal, int every) => (World.Tick + (animal.Id.GetHashCode() & 0xFF)) % every == 0;
+
+    private void Wander(Animal animal, int range, TileType preferred)
     {
-        animal.TargetX = Math.Clamp(animal.TargetX, 0, World.Width - 1);
-        animal.TargetY = Math.Clamp(animal.TargetY, 0, World.Height - 1);
-        animal.X += Math.Sign(animal.TargetX - animal.X);
-        animal.Y += Math.Sign(animal.TargetY - animal.Y);
+        if ((animal.X != animal.TargetX || animal.Y != animal.TargetY) && !Chance(0.01))
+        {
+            return;
+        }
+
+        if (!Chance(0.15))
+        {
+            return;
+        }
+
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            animal.TargetX = Math.Clamp(animal.X + _rng.Next(-range, range + 1), 0, World.Width - 1);
+            animal.TargetY = Math.Clamp(animal.Y + _rng.Next(-range, range + 1), 0, World.Height - 1);
+            if (World.TileAt(animal.TargetX, animal.TargetY) == preferred)
+            {
+                break;
+            }
+        }
     }
 
-    private void RunAwayFrom(Animal animal, int fromX, int fromY, int distance)
+    /// <summary>The nearest elf that is actively hunting within range, if any.</summary>
+    private Elf? NearestHunter(Animal animal, int range)
     {
-        var dx = animal.X - fromX;
-        var dy = animal.Y - fromY;
-        var length = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
-        animal.TargetX = animal.X + (int)Math.Round(dx / length * distance) + _rng.Next(-2, 3);
-        animal.TargetY = animal.Y + (int)Math.Round(dy / length * distance) + _rng.Next(-2, 3);
+        foreach (var elf in World.Elves)
+        {
+            if (elf.Action == ElfAction.Hunt && Distance(elf.X, elf.Y, animal.X, animal.Y) <= range)
+            {
+                return elf;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Lokatepe: small, quick forest creatures that bolt from anything that comes close.</summary>
+    private void UpdateLokatepe(Animal lokatepe)
+    {
+        var wolf = NearestAnimal(lokatepe.X, lokatepe.Y, AnimalKind.Wolf, 4);
+        Elf? nearElf = null;
+        foreach (var elf in World.Elves)
+        {
+            if (Distance(elf.X, elf.Y, lokatepe.X, lokatepe.Y) <= 2)
+            {
+                nearElf = elf;
+                break;
+            }
+        }
+
+        if (wolf is not null)
+        {
+            RunAwayFrom(lokatepe, wolf.X, wolf.Y, 6);
+            StepAnimal(lokatepe);
+            return;
+        }
+
+        if (nearElf is not null)
+        {
+            RunAwayFrom(lokatepe, nearElf.X, nearElf.Y, 5);
+            // Bolting is tiring: a chased lokatepe sometimes freezes, which is when hunters catch it.
+            if (!Chance(0.3))
+            {
+                StepAnimal(lokatepe);
+            }
+
+            return;
+        }
+
+        Wander(lokatepe, 5, TileType.Forest);
+        if (Moves(lokatepe, 2))
+        {
+            StepAnimal(lokatepe);
+        }
+    }
+
+    /// <summary>Vezeró: big shaggy herd beasts. They do not flee, they keep together and fight back.</summary>
+    private void UpdateVezero(Animal vezero)
+    {
+        if (!Moves(vezero, 3))
+        {
+            return;
+        }
+
+        var herd = World.Animals.Where(a => a.Kind == AnimalKind.Vezero && a != vezero
+                                            && Distance(a.X, a.Y, vezero.X, vezero.Y) <= 12).ToList();
+        if (herd.Count > 0)
+        {
+            var hx = (int)herd.Average(a => a.X);
+            var hy = (int)herd.Average(a => a.Y);
+            if (Distance(vezero.X, vezero.Y, hx, hy) > 4)
+            {
+                vezero.TargetX = hx;
+                vezero.TargetY = hy;
+                StepAnimal(vezero);
+                return;
+            }
+        }
+
+        Wander(vezero, 6, TileType.Snow);
+        StepAnimal(vezero);
     }
 
     private void UpdateReindeer(Animal reindeer)
@@ -123,9 +245,14 @@ public sealed partial class SimulationEngine
             reindeer.TamedBy = null;
         }
 
+        var hunter = owner is null ? NearestHunter(reindeer, 4) : null;
         if (wolf is not null)
         {
             RunAwayFrom(reindeer, wolf.X, wolf.Y, 8);
+        }
+        else if (hunter is not null)
+        {
+            RunAwayFrom(reindeer, hunter.X, hunter.Y, 6);
         }
         else if (owner is not null)
         {
@@ -140,21 +267,12 @@ public sealed partial class SimulationEngine
             reindeer.TargetX = reindeer.X;
             reindeer.TargetY = reindeer.Y;
         }
-        else if ((reindeer.X == reindeer.TargetX && reindeer.Y == reindeer.TargetY && Chance(0.1)) || Chance(0.01))
+        else
         {
-            // Wander, preferring forest where there is something to graze.
-            for (var attempt = 0; attempt < 4; attempt++)
-            {
-                reindeer.TargetX = Math.Clamp(reindeer.X + _rng.Next(-6, 7), 0, World.Width - 1);
-                reindeer.TargetY = Math.Clamp(reindeer.Y + _rng.Next(-6, 7), 0, World.Height - 1);
-                if (World.TileAt(reindeer.TargetX, reindeer.TargetY) == TileType.Forest)
-                {
-                    break;
-                }
-            }
+            Wander(reindeer, 6, TileType.Forest);
         }
 
-        if (wolf is not null || (World.Tick + reindeer.Id.GetHashCode()) % 2 == 0)
+        if (wolf is not null || hunter is not null || Moves(reindeer, 2))
         {
             StepAnimal(reindeer);
         }
@@ -198,7 +316,8 @@ public sealed partial class SimulationEngine
             return;
         }
 
-        var prey = NearestAnimal(wolf.X, wolf.Y, AnimalKind.Reindeer, 12);
+        var prey = NearestAnimal(wolf.X, wolf.Y, AnimalKind.Reindeer, 12)
+                   ?? NearestAnimal(wolf.X, wolf.Y, AnimalKind.Lokatepe, 10);
         Elf? elfPrey = null;
         if (prey is null)
         {
@@ -239,13 +358,23 @@ public sealed partial class SimulationEngine
         {
             World.Animals.Remove(prey);
             wolf.Hunger = 0;
+            if (prey.Kind == AnimalKind.Reindeer)
+            {
+                // The wolf leaves part of the carcass: scavenging elves may discover meat this way.
+                AddPile(prey.X, prey.Y, ResourceType.Meat, 2, fromSky: false);
+            }
+
             if (prey.TamedBy is { } ownerId && World.FindElf(ownerId) is { } owner)
             {
                 Remember(owner, MemoryTypes.LostFriend, Guid.Empty, $"Lost reindeer {prey.Name}", -0.7);
                 owner.Happiness = Math.Max(0, owner.Happiness - 0.2);
             }
 
-            Log(EventCategory.Danger, EventImportance.Minor, "wolf.kill");
+            if (prey.Kind == AnimalKind.Reindeer)
+            {
+                Log(EventCategory.Danger, EventImportance.Minor, "wolf.kill");
+            }
+
             return;
         }
 
@@ -377,7 +506,7 @@ public sealed partial class SimulationEngine
             return;
         }
 
-        var food = elf.Count(ResourceType.Berry) > 0 ? ResourceType.Berry : ResourceType.Cookie;
+        var food = new[] { ResourceType.Berry, ResourceType.Nut, ResourceType.Mushroom }.FirstOrDefault(t => elf.Count(t) > 0, ResourceType.Cookie);
         if (!elf.TakeItem(food))
         {
             Idle(elf);
@@ -435,12 +564,70 @@ public sealed partial class SimulationEngine
             }
         }
 
+        BreedWild(AnimalKind.Lokatepe, 0.05, 70);
+        BreedWild(AnimalKind.Vezero, 0.012, 25);
+        Migrate(AnimalKind.Lokatepe, 6, 4);
+        Migrate(AnimalKind.Vezero, 3, 3);
+        Migrate(AnimalKind.Reindeer, 2, 3);
+
         foreach (var elf in World.Elves)
         {
             if (World.Animals.Any(a => a.TamedBy == elf.Id))
             {
                 elf.Happiness = Math.Min(1, elf.Happiness + 0.02);
             }
+        }
+    }
+
+    private void BreedWild(AnimalKind kind, double chance, int cap)
+    {
+        var population = World.Animals.Where(a => a.Kind == kind).ToList();
+        if (population.Count < 2)
+        {
+            return;
+        }
+
+        var count = population.Count;
+        foreach (var parent in population)
+        {
+            if (count < cap && Chance(chance))
+            {
+                AddAnimal(kind, parent.X, parent.Y);
+                count++;
+            }
+        }
+    }
+
+    /// <summary>Wild animals drift in from the edge of the world when the local population has been hunted out.</summary>
+    private void Migrate(AnimalKind kind, int minimum, int groupSize)
+    {
+        if (World.Animals.Count(a => a.Kind == kind && a.TamedBy is null) >= minimum || !Chance(0.04))
+        {
+            return;
+        }
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var horizontal = Chance(0.5);
+            var x = horizontal ? _rng.Next(World.Width) : (Chance(0.5) ? 0 : World.Width - 1);
+            var y = horizontal ? (Chance(0.5) ? 0 : World.Height - 1) : _rng.Next(World.Height);
+            if (!AnimalWalkable(x, y))
+            {
+                continue;
+            }
+
+            for (var i = 0; i < groupSize; i++)
+            {
+                var ax = Math.Clamp(x + _rng.Next(-2, 3), 0, World.Width - 1);
+                var ay = Math.Clamp(y + _rng.Next(-2, 3), 0, World.Height - 1);
+                if (AnimalWalkable(ax, ay))
+                {
+                    AddAnimal(kind, ax, ay);
+                }
+            }
+
+            Log(EventCategory.World, EventImportance.Minor, "migration", $"§a.{kind}");
+            return;
         }
     }
 }

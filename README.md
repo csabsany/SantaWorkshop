@@ -27,7 +27,8 @@ dotnet test   # simulation tests: long runs, language emergence, save/load, loca
 | You can | You cannot |
 | --- | --- |
 | Drop cookies 🍪, add Christmas magic ✨, spawn gifts 🎁 and tools 🔧 (pick a tool, then click the map) | Move elves |
-| Release reindeer 🦌 or a wolf 🐺 | Teach them farming or taming |
+| Release reindeer 🦌, lokatepes 🐇, a vezero herd 🦬 or a wolf 🐺 | Teach them farming, hunting or taming |
+| Turn the elves' voices on or off (🔊, off by default) | Tell them what to build |
 | Pause, or run at 1× / 5× / 20× / 60× (starts at 1×, where 1 tick = 1 second = 1 in-world hour) | Assign tasks |
 | Zoom gradually (mouse wheel or ＋/－, up to 6×), drag to pan, follow a selected elf 🎯 | Direct conversations |
 | Click an elf to see its needs, personality, vocabulary, relationships, memories and conversations | Force relationships |
@@ -86,6 +87,28 @@ followed by `CreateEvents` (world-level analysis that writes the chronicle).
   * **Wolves** hunt reindeer and elves. Elves remember the danger and flee, but when brave elves are not alone they
     stand together, and a group can drive a wolf away. Hungry wolves starve; well-fed ones only die of old age, and
     wolves never breed.
+  * **Lokatepe** (invented creature): small, quick, breeds fast in forests and bolts from anything nearby.
+  * **Vezero** (invented creature): a big shaggy herd beast. It fights back and can only be brought down by three or
+    more hunters together.
+* **Hunting (discovered, not taught):** a starving, brave elf next to a frightened animal may grab it. Others learn by
+  watching a hunt. Hunters prefer prey that others are already chasing, which is how group hunts form.
+* **Terrain:** rivers and lakes of open water, plus rocky mountains, block both elves and animals; frozen fords and ice
+  can be crossed. Elves use A* pathfinding around obstacles, while animals only sidestep. Rocks provide stone.
+* **Food:** berries, mushrooms and nuts grow in forests, meat comes from hunting, and cookies come from bakeries. Each
+  food has its own nutrition and shelf life (nuts never spoil), and a varied diet makes elves happier.
+* **Buildings answer needs the elves themselves perceive:**
+  * a **house** for a family without one;
+  * a **wall** after wolf attacks (wolves cannot cross it);
+  * a **shrine** after seeing gifts fall from the sky — gifts dropped near a shrine during a gathering feel like an
+    answer;
+  * a **castle** built by the most admired elf of a big, walled village.
+
+  Clusters of buildings with houses are recognised as **villages** and later **towns**, named with the elves' own
+  word for home.
+* **Visible activity:** every elf shows an icon for what it is doing and the item it carries. Zoomed in, the activity
+  is also written out.
+* **Voices:** speech synthesis pronounces the words elves say (selected elf, or visible elves when zoomed in), each
+  with its own pitch.
 
 Balance was tuned with long headless runs. Populations stabilise at different levels per world (roughly 15–60 elves,
 limited by food), and every seed tells a different story.

@@ -62,23 +62,27 @@ public sealed partial class SimulationEngine
         elf.Happiness = Math.Clamp(elf.Happiness, 0, 1);
     }
 
+    // Very hungry elves reach for the most filling food; otherwise they eat what spoils first and keep nuts for later.
+    private static readonly ResourceType[] StarvingOrder =
+        [ResourceType.Meat, ResourceType.Cookie, ResourceType.Berry, ResourceType.Mushroom, ResourceType.Nut];
+
+    private static readonly ResourceType[] NormalOrder =
+        [ResourceType.Meat, ResourceType.Mushroom, ResourceType.Berry, ResourceType.Cookie, ResourceType.Nut];
+
     private void Eat(Elf elf)
     {
-        var preferCookie = elf.Hunger > 0.7;
-        var first = preferCookie ? ResourceType.Cookie : ResourceType.Berry;
-        var second = preferCookie ? ResourceType.Berry : ResourceType.Cookie;
-        var type = elf.Count(first) > 0 ? first : second;
-        if (!elf.TakeItem(type))
+        var order = elf.Hunger > 0.7 ? StarvingOrder : NormalOrder;
+        var type = order.FirstOrDefault(t => elf.Count(t) > 0, ResourceType.Wood);
+        if (type == ResourceType.Wood || !elf.TakeItem(type))
         {
             return;
         }
 
-        elf.Hunger = Math.Max(0, elf.Hunger - (type == ResourceType.Cookie ? 0.6 : 0.35));
-        if (type == ResourceType.Cookie)
-        {
-            elf.Happiness = Math.Min(1, elf.Happiness + 0.03);
-        }
-        else
+        elf.Hunger = Math.Max(0, elf.Hunger - FoodInfo.Nutrition(type));
+        var variety = elf.LastFood is { } last && last != type ? 0.02 : 0;
+        elf.Happiness = Math.Min(1, elf.Happiness + variety + (type is ResourceType.Cookie or ResourceType.Meat ? 0.03 : 0));
+        elf.LastFood = type;
+        if (type == ResourceType.Berry)
         {
             MaybeSprout(elf.X, elf.Y, 0.02);
         }

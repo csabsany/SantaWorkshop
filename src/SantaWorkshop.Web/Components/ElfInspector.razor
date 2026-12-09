@@ -33,6 +33,10 @@
         {
             <span class="chip">@Ui.T("elf.farmer")</span>
         }
+        @if (Elf.KnowsHunting)
+        {
+            <span class="chip">@Ui.T("elf.hunter")</span>
+        }
         @if (Engine.World.Animals.FirstOrDefault(a => a.TamedBy == Elf.Id) is { } reindeer)
         {
             <span class="chip">@Ui.T("elf.reindeer", reindeer.Name ?? "?")</span>

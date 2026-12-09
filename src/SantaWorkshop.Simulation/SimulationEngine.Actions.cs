@@ -8,6 +8,7 @@ public sealed partial class SimulationEngine
     {
         ElfAction.Socialize or ElfAction.GiveGift or ElfAction.FollowParent => 1,
         ElfAction.TendAnimal or ElfAction.Defend => 1,
+        ElfAction.Hunt => FindAnimal(elf.TargetId) is null ? 0 : 1,
         ElfAction.Build or ElfAction.Bake or ElfAction.Craft or ElfAction.Deposit => 1,
         ElfAction.SeekFood or ElfAction.Collect => FindBuilding(elf.TargetId) is null ? 0 : 1,
         _ => 0
@@ -15,7 +16,7 @@ public sealed partial class SimulationEngine
 
     private void Move(Elf elf)
     {
-        if (elf.TargetId is { } animalId && elf.Action is ElfAction.TendAnimal or ElfAction.Defend)
+        if (elf.TargetId is { } animalId && elf.Action is ElfAction.TendAnimal or ElfAction.Defend or ElfAction.Hunt)
         {
             var animal = FindAnimal(animalId);
             if (animal is null || Distance(elf.X, elf.Y, animal.X, animal.Y) > 20)
@@ -56,24 +57,20 @@ public sealed partial class SimulationEngine
 
     private void Step(Elf elf)
     {
-        var dx = Math.Sign(elf.TargetX - elf.X);
-        var dy = Math.Sign(elf.TargetY - elf.Y);
-
-        var cautious = elf.Personality.Courage < 0.6 && elf.KnownPlaces.Any(p => p.Concept == Concept.Danger);
-        if (cautious && World.TileAt(elf.X + dx, elf.Y + dy) == TileType.Ice)
+        if (!StepTowardTarget(elf))
         {
-            if (dx != 0 && World.TileAt(elf.X + dx, elf.Y) != TileType.Ice)
+            // Unreachable (across water or rock): forget it as a destination and think again.
+            foreach (var concept in Enum.GetValues<Concept>())
             {
-                dy = 0;
+                if (elf.KnownPlaces.Any(p => p.Concept == concept && Distance(p.X, p.Y, elf.TargetX, elf.TargetY) <= 1))
+                {
+                    ForgetPlace(elf, concept, elf.TargetX, elf.TargetY);
+                }
             }
-            else if (dy != 0 && World.TileAt(elf.X, elf.Y + dy) != TileType.Ice)
-            {
-                dx = 0;
-            }
-        }
 
-        elf.X = Math.Clamp(elf.X + dx, 0, World.Width - 1);
-        elf.Y = Math.Clamp(elf.Y + dy, 0, World.Height - 1);
+            Idle(elf);
+            return;
+        }
 
         if (World.TileAt(elf.X, elf.Y) == TileType.Ice && Chance(0.004))
         {
@@ -145,11 +142,25 @@ public sealed partial class SimulationEngine
                 LearnPlace(elf, Concept.Home, building.X, building.Y, heard: false);
             }
         }
+
+        foreach (var animal in World.Animals)
+        {
+            if (!IsPrey(animal) || Distance(elf.X, elf.Y, animal.X, animal.Y) > SimConstants.VisionRadius)
+            {
+                continue;
+            }
+
+            if (LearnPlace(elf, Concept.Animal, animal.X, animal.Y, heard: false) && Milestone($"seen-{animal.Kind}"))
+            {
+                Log(EventCategory.Discovery, EventImportance.Normal, "animal.seen", elf.Name, $"§a.{animal.Kind}");
+            }
+        }
     }
 
     private void Interact(Elf elf)
     {
         ShareOrSteal(elf);
+        TryAccidentalCatch(elf);
         if (elf.Action == ElfAction.Idle || Distance(elf.X, elf.Y, elf.TargetX, elf.TargetY) > ArrivalRange(elf))
         {
             return;
@@ -170,7 +181,7 @@ public sealed partial class SimulationEngine
                 ArriveGathering(elf);
                 break;
             case ElfAction.Explore:
-                AddSkill(elf, Activity.Exploring, 0.02);
+                AddSkill(elf, Activity.Exploring, 0.008);
                 Idle(elf);
                 break;
             case ElfAction.GatherWood:
@@ -202,6 +213,12 @@ public sealed partial class SimulationEngine
                 break;
             case ElfAction.Flee:
                 Idle(elf);
+                break;
+            case ElfAction.Hunt:
+                ArriveHunt(elf);
+                break;
+            case ElfAction.Mine:
+                ArriveMine(elf);
                 break;
         }
     }
@@ -243,18 +260,13 @@ public sealed partial class SimulationEngine
             var took = 0;
             for (; took < wanted; took++)
             {
-                if (building.Take(ResourceType.Cookie))
-                {
-                    elf.AddItem(ResourceType.Cookie);
-                }
-                else if (building.Take(ResourceType.Berry))
-                {
-                    elf.AddItem(ResourceType.Berry);
-                }
-                else
+                var type = FoodInfo.Types.FirstOrDefault(t => building.Count(t) > 0, ResourceType.Wood);
+                if (type == ResourceType.Wood || !building.Take(type))
                 {
                     break;
                 }
+
+                elf.AddItem(type);
             }
 
             if (took > 0)
@@ -295,8 +307,15 @@ public sealed partial class SimulationEngine
     {
         elf.ActionProgress = 1;
         KeepBusy(elf);
-        var sheltered = elf.TargetId is not null || IsNearBuilding(elf.X, elf.Y, 2);
-        elf.Energy = Math.Min(1, elf.Energy + (sheltered ? 0.06 : 0.035));
+        var shelter = FindBuilding(elf.TargetId);
+        var sheltered = shelter is not null || IsNearBuilding(elf.X, elf.Y, 2);
+        var homeBonus = shelter?.Type is BuildingType.House or BuildingType.Castle ? 0.02 : 0;
+        elf.Energy = Math.Min(1, elf.Energy + (sheltered ? 0.06 : 0.035) + homeBonus);
+        if (homeBonus > 0)
+        {
+            elf.Happiness = Math.Min(1, elf.Happiness + 0.002);
+            ShareHome(elf, shelter!);
+        }
         var rested = elf.Energy >= 0.95 && (!IsNight || elf.Energy >= 1);
         if (rested || (elf.Hunger > 0.85 && elf.Energy > 0.3))
         {
@@ -305,6 +324,25 @@ public sealed partial class SimulationEngine
     }
 
     public bool IsNight => World.Hour >= 21 || World.Hour < 5;
+
+    /// <summary>Elves sleeping under the same roof grow closer; couples may have children at home.</summary>
+    private void ShareHome(Elf elf, Building home)
+    {
+        foreach (var other in World.Elves.ToArray())
+        {
+            if (other == elf || other.Action != ElfAction.Rest || other.TargetId != home.Id || Distance(elf, other) > 2)
+            {
+                continue;
+            }
+
+            elf.Relationships.Adjust(other.Id, 0.3);
+            elf.LastSocialTick = World.Tick;
+            if (IsNight && Chance(0.04))
+            {
+                TryReproduce(elf, other);
+            }
+        }
+    }
 
     private bool IsNearBuilding(int x, int y, int range)
     {
@@ -480,9 +518,12 @@ public sealed partial class SimulationEngine
             return;
         }
 
-        if (elf.Count(ResourceType.Wood) == 0)
+        var deliverStone = site.NeedsStone && elf.Count(ResourceType.Stone) > 0;
+        var deliverWood = site.NeedsWood && elf.Count(ResourceType.Wood) > 0;
+        if (!deliverStone && !deliverWood)
         {
-            if (!BeginGatherWood(elf))
+            var next = site.NeedsWood ? BeginGatherWood(elf) : site.NeedsStone && BeginMine(elf);
+            if (!next)
             {
                 Idle(elf);
             }
@@ -498,17 +539,60 @@ public sealed partial class SimulationEngine
         }
 
         elf.ActionProgress = 0;
-        elf.TakeItem(ResourceType.Wood);
-        site.WoodDelivered++;
+        if (deliverStone)
+        {
+            elf.TakeItem(ResourceType.Stone);
+            site.StoneDelivered++;
+        }
+        else
+        {
+            elf.TakeItem(ResourceType.Wood);
+            site.WoodDelivered++;
+        }
+
         if (!site.Builders.Contains(elf.Id))
         {
             site.Builders.Add(elf.Id);
         }
 
         AddSkill(elf, Activity.Building, 0.02);
-        if (site.WoodDelivered >= site.WoodRequired)
+        if (!site.NeedsWood && !site.NeedsStone)
         {
             CompleteBuilding(site);
+            Idle(elf);
+        }
+    }
+
+    private void ArriveMine(Elf elf)
+    {
+        if (CountNeighbours(elf.X, elf.Y, TileType.Rock) == 0)
+        {
+            if (!BeginMine(elf) || Distance(elf.X, elf.Y, elf.TargetX, elf.TargetY) == 0)
+            {
+                Idle(elf);
+            }
+
+            return;
+        }
+
+        KeepBusy(elf);
+        elf.ActionProgress++;
+        var required = Math.Max(2, (int)Math.Round(7 / (1 + elf.Skill(Activity.Mining) * 1.5) / (elf.HasTool ? 2 : 1)));
+        if (elf.ActionProgress < required)
+        {
+            return;
+        }
+
+        elf.ActionProgress = 0;
+        elf.AddItem(ResourceType.Stone);
+        AddSkill(elf, Activity.Mining, 0.02);
+        if (Milestone("first-stone"))
+        {
+            Log(EventCategory.Discovery, EventImportance.Normal, "stone.first", elf.Name);
+        }
+
+        if (elf.Count(ResourceType.Stone) >= 3 && !BeginBuild(elf) && !BeginDeposit(elf))
+        {
             Idle(elf);
         }
     }
@@ -536,8 +620,20 @@ public sealed partial class SimulationEngine
         {
             baked = 4;
         }
-        else if (bakery.Take(ResourceType.Berry, 2))
+        else if (PlantFood(bakery) >= 2)
         {
+            // Any two of berries, mushrooms or nuts make a batch of cookies.
+            for (var used = 0; used < 2;)
+            {
+                foreach (var type in new[] { ResourceType.Berry, ResourceType.Mushroom, ResourceType.Nut })
+                {
+                    if (used < 2 && bakery.Take(type))
+                    {
+                        used++;
+                    }
+                }
+            }
+
             baked = 3;
         }
         else
@@ -608,13 +704,22 @@ public sealed partial class SimulationEngine
         var stored = 0;
         if (building.Type is BuildingType.Storage or BuildingType.Bakery)
         {
-            foreach (var type in new[] { ResourceType.Berry, ResourceType.Cookie })
+            foreach (var type in FoodInfo.Types)
             {
                 while (elf.FoodCarried > 1 && elf.TakeItem(type))
                 {
                     building.Add(type, 1);
                     stored++;
                 }
+            }
+        }
+
+        if (building.Type == BuildingType.Storage)
+        {
+            var stone = elf.Count(ResourceType.Stone);
+            if (stone > 0 && elf.TakeItem(ResourceType.Stone, stone))
+            {
+                building.Add(ResourceType.Stone, stone);
             }
         }
 
@@ -655,6 +760,18 @@ public sealed partial class SimulationEngine
             if (!elf.HasTool && building.Take(ResourceType.Tool))
             {
                 elf.HasTool = true;
+            }
+            else if (NearestSite(elf, s => s.NeedsStone) is not null)
+            {
+                var stone = Math.Min(3, building.Count(ResourceType.Stone));
+                if (stone > 0 && building.Take(ResourceType.Stone, stone))
+                {
+                    elf.AddItem(ResourceType.Stone, stone);
+                    if (BeginBuild(elf))
+                    {
+                        return;
+                    }
+                }
             }
 
             Idle(elf);
@@ -765,7 +882,7 @@ public sealed partial class SimulationEngine
                     continue;
                 }
 
-                var type = elf.Count(ResourceType.Cookie) > 0 ? ResourceType.Cookie : ResourceType.Berry;
+                var type = FoodInfo.Types.First(t => elf.Count(t) > 0);
                 elf.TakeItem(type);
                 other.AddItem(type);
                 Eat(other);
@@ -799,7 +916,7 @@ public sealed partial class SimulationEngine
                 continue;
             }
 
-            var type = victim.Count(ResourceType.Cookie) > 0 ? ResourceType.Cookie : ResourceType.Berry;
+            var type = FoodInfo.Types.First(t => victim.Count(t) > 0);
             victim.TakeItem(type);
             elf.AddItem(type);
             Eat(elf);

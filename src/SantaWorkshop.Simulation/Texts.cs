@@ -84,7 +84,32 @@ public static class Texts
         ["wolf.repelled.first"] = ("{0} elves stood together and drove a wolf away.", "{0} elf összefogott, és együtt elkergettek egy farkast."),
         ["wolf.repelled"] = ("{0} elves drove a wolf away.", "{0} elf elkergetett egy farkast."),
         ["wolf.starved"] = ("A wolf starved in the snow.", "Egy farkas éhen halt a hóban."),
-        ["reindeer.born"] = ("A reindeer calf was born.", "Rénszarvasborjú született.")
+        ["reindeer.born"] = ("A reindeer calf was born.", "Rénszarvasborjú született."),
+        ["migration"] = ("A group of {0} wandered into the land.", "Egy csapat {0} érkezett a vidékre."),
+        ["player.lokatepe"] = ("Lokatepes appeared ({0}, {1}).", "Lokatepék bukkantak fel ({0}, {1})."),
+        ["player.vezero"] = ("A herd of vezeros appeared ({0}, {1}).", "Egy vezerócsorda bukkant fel ({0}, {1})."),
+        ["animal.seen"] = ("{0} saw a {1} for the first time.", "{0} először látott ilyen állatot: {1}."),
+        ["hunt.discovered"] = ("{0} was so hungry that it grabbed a {1} frozen in fright, and ate its meat. Hunting was born!",
+            "{0} annyira éhes volt, hogy megragadott egy ijedtében megdermedt állatot ({1}), és megette a húsát. Megszületett a vadászat!"),
+        ["hunt.rediscovered"] = ("{0} also caught a {1} with bare hands.", "{0} is puszta kézzel fogott el egy állatot ({1})."),
+        ["hunt.learned"] = ("{0} learned to hunt by watching {1}.", "{0} ellesett a vadászatot tőle: {1}."),
+        ["hunt.inherited"] = ("{0} learned hunting from the family.", "{0} a családjától tanult meg vadászni."),
+        ["hunt.spread"] = ("{0} elves now hunt.", "Már {0} elf vadászik."),
+        ["hunt.group.first"] = ("{0} hunters surrounded a vezero together and brought it down.", "{0} vadász együtt körbevett és elejtett egy vezerót."),
+        ["hunt.group"] = ("{0} hunters brought down a vezero.", "{0} vadász elejtett egy vezerót."),
+        ["vezero.attack"] = ("A vezero gored {0}.", "Egy vezeró megsebezte: {0}."),
+        ["stone.first"] = ("{0} broke the first stone from the rocks.", "{0} kifejtette az első követ a sziklából."),
+        ["wall.first"] = ("A wall now rings the village: \"{0}\", raised by {1} elves.", "Fal öleli körbe a falut: „{0}”. {1} elf emelte."),
+        ["shrine.first"] = ("The elves built a shrine, \"{0}\", a place to gather where gifts fall from the sky.",
+            "Az elfek szentélyt emeltek: „{0}”. Itt gyűlnek össze, mert az égből ajándékok szoktak hullani."),
+        ["castle.first"] = ("A castle rose: \"{0}\", built by {1} elves for their most admired elf.", "Vár emelkedett: „{0}”. {1} elf építette a legcsodáltabb elfjüknek."),
+        ["sky.answered.first"] = ("{0} elves were gathered at the shrine \"{1}\" when gifts fell from the sky. They believe the sky answered them.",
+            "{0} elf gyűlt össze a(z) „{1}” szentélynél, amikor ajándék hullott az égből. Úgy hiszik, az ég válaszolt nekik."),
+        ["sky.answered"] = ("The sky answered {0} elves at \"{1}\" again.", "Az ég ismét válaszolt {0} elfnek itt: „{1}”."),
+        ["village.first"] = ("The first village was born: \"{0}\", with {1} buildings.", "Megszületett az első falu: „{0}”, {1} épülettel."),
+        ["village"] = ("A new village: \"{0}\" ({1} buildings).", "Új falu született: „{0}” ({1} épület)."),
+        ["town"] = ("\"{0}\" has grown into a town ({1} buildings).", "„{0}” várossá nőtt ({1} épület)."),
+        ["village.abandoned"] = ("\"{0}\" was abandoned.", "„{0}” elnéptelenedett.")
     };
 
     // Argument positions that hold elf names, so the UI can turn them into links.
@@ -98,7 +123,9 @@ public static class Texts
         ["birth"] = [0, 1, 2], ["birth.family"] = [0, 2, 3], ["death.first"] = [0], ["death"] = [0], ["grownup"] = [0],
         ["adopted"] = [3], ["leader.first"] = [0], ["leader"] = [0], ["role.first"] = [0], ["role"] = [0],
         ["farm.discovered"] = [0], ["farm.rediscovered"] = [0], ["farm.learned"] = [0, 1], ["farm.inherited"] = [0], ["farm.firstHarvest"] = [0],
-        ["tame.first"] = [0], ["tame"] = [0], ["wolf.attack"] = [0]
+        ["tame.first"] = [0], ["tame"] = [0], ["wolf.attack"] = [0],
+        ["animal.seen"] = [0], ["hunt.discovered"] = [0], ["hunt.rediscovered"] = [0], ["hunt.learned"] = [0, 1],
+        ["hunt.inherited"] = [0], ["vezero.attack"] = [0], ["stone.first"] = [0]
     };
 
     public static bool IsElfArgument(string key, int index) =>
@@ -121,6 +148,22 @@ public static class Texts
         ["c.Forest"] = ("forest", "erdő"),
         ["c.Energy"] = ("energy", "energia"),
         ["c.Tool"] = ("tool", "szerszám"),
+        ["c.Animal"] = ("game", "vad"),
+        ["b.House"] = ("house", "ház"),
+        ["b.Wall"] = ("wall", "városfal"),
+        ["b.Shrine"] = ("shrine", "szentély"),
+        ["b.Castle"] = ("castle", "vár"),
+        ["r.Mushroom"] = ("mushrooms", "gomba"),
+        ["r.Nut"] = ("nuts", "dió"),
+        ["r.Meat"] = ("meat", "hús"),
+        ["r.Stone"] = ("stone", "kő"),
+        ["a.Reindeer"] = ("reindeer", "rénszarvas"),
+        ["a.Wolf"] = ("wolf", "farkas"),
+        ["a.Lokatepe"] = ("lokatepe", "lokatepe"),
+        ["a.Vezero"] = ("vezero", "vezeró"),
+        ["role.hunter"] = ("hunter", "vadász"),
+        ["role.stonemason"] = ("stonemason", "kőfaragó"),
+        ["cause.vezero"] = ("a vezero's horns", "vezerótámadás"),
         ["b.Storage"] = ("storage", "raktár"),
         ["b.Workshop"] = ("workshop", "műhely"),
         ["b.Bakery"] = ("bakery", "pékség"),
@@ -251,7 +294,24 @@ public static class Texts
         ["tame.first"] = ("No elf was told to tame animals. A generous elf kept sharing food with a reindeer until it trusted them.",
             "Egyetlen elfnek sem mondta senki, hogy szelídítsen. Egy nagylelkű elf addig osztotta meg az ételét egy rénszarvassal, míg az meg nem bízott benne."),
         ["wolf.repelled.first"] = ("There is no rule for defence. Brave elves stood their ground and those nearby joined them.",
-            "Nincs védekezési szabály. A bátrak nem hátráltak meg, a közelben lévők pedig melléjük álltak.")
+            "Nincs védekezési szabály. A bátrak nem hátráltak meg, a közelben lévők pedig melléjük álltak."),
+        ["hunt.discovered"] = ("Hunting is not programmed: a starving, brave elf happened to be right next to a frightened animal.",
+            "A vadászat nincs beprogramozva: egy éhező, bátor elf épp egy megrémült állat mellett volt."),
+        ["hunt.spread"] = ("Nobody teaches a class: elves copy what they see their neighbours doing.",
+            "Nincs tanítás: az elfek azt lesik el, amit a szomszédaikon látnak."),
+        ["hunt.group.first"] = ("Nobody organises a group hunt. Hunters simply prefer prey that others are already chasing, and three together are enough.",
+            "Senki nem szervez közös vadászatot. A vadászok azt az állatot választják, amit már mások is üldöznek, és hárman már elegen vannak."),
+        ["wall.first"] = ("The wall exists because elves remembered wolf attacks, not because a rule said so.",
+            "A fal azért épült, mert az elfek emlékeztek a farkastámadásokra, nem azért, mert egy szabály előírta."),
+        ["shrine.first"] = ("Elves who saw gifts fall from the sky again and again built a place to gather. You are the sky.",
+            "Az elfek, akik újra és újra láttak ajándékot hullani az égből, gyülekezőhelyet építettek. Az ég te vagy."),
+        ["castle.first"] = ("Admiration, a large village and a wall together led the leader to build a castle.",
+            "A csodálat, a nagy falu és a fal együtt vezette el a vezetőt a vár építéséig."),
+        ["sky.answered.first"] = ("The elves cannot know you exist. To them, a gift that arrives while they gather is an answer.",
+            "Az elfek nem tudhatják, hogy létezel. Számukra az összejövetel közben érkező ajándék: válasz."),
+        ["village.first"] = ("Nobody planned a village: houses, stores and trees simply ended up close together.",
+            "Senki nem tervezett falut: a házak, raktárak és fák egyszerűen egymás közelében épültek fel."),
+        ["town"] = ("The village kept growing until it became a town.", "A falu addig nőtt, amíg várossá nem vált.")
     };
 
     /// <summary>True for events that arose from the simulation's evolution rather than a scripted rule.</summary>
@@ -267,7 +327,7 @@ public static class Texts
         {
             "adopted" => args.Length > 0 && int.TryParse(args[0], out var speakers) && speakers >= 10,
             "family.grown" => args.Length > 1 && int.TryParse(args[1], out var size) && size >= 8,
-            "farm.spread" => args.Length > 0 && int.TryParse(args[0], out var farmers) && farmers >= 3,
+            "farm.spread" or "hunt.spread" => args.Length > 0 && int.TryParse(args[0], out var farmers) && farmers >= 3,
             _ => true
         };
     }

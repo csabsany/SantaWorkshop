@@ -80,6 +80,17 @@ public class Elf
 
     public bool KnowsFarming { get; set; }
 
+    public bool KnowsHunting { get; set; }
+
+    public ResourceType? LastFood { get; set; }
+
+    /// <summary>Cached route (tile indices) toward the current target; recomputed after loading.</summary>
+    [JsonIgnore]
+    public List<int>? Path { get; set; }
+
+    [JsonIgnore]
+    public int PathTarget { get; set; } = -1;
+
     public Dictionary<ResourceType, int> Inventory { get; set; } = [];
 
     public List<KnownPlace> KnownPlaces { get; set; } = [];
@@ -125,7 +136,22 @@ public class Elf
     }
 
     [JsonIgnore]
-    public int FoodCarried => Count(ResourceType.Cookie) + Count(ResourceType.Berry);
+    public int FoodCarried
+    {
+        get
+        {
+            var total = 0;
+            foreach (var (type, count) in Inventory)
+            {
+                if (FoodInfo.IsFood(type))
+                {
+                    total += count;
+                }
+            }
+
+            return total;
+        }
+    }
 
     [JsonIgnore]
     public int ItemsCarried => Inventory.Values.Sum();

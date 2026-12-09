@@ -15,14 +15,16 @@ public enum PlayerTool
     Gift,
     Tool,
     Reindeer,
-    Wolf
+    Wolf,
+    Lokatepe,
+    Vezero
 }
 
 public partial class Home
 {
     private const string SaveKey = "santas-workshop-save-v1";
     private const string LanguageKey = "santas-workshop-lang";
-    private const int ElfStride = 11;
+    private const int ElfStride = 14;
     private const int MaxToasts = 4;
 
     private static readonly int[] Speeds = [0, 1, 5, 20, 60];
@@ -35,6 +37,8 @@ public partial class Home
         (PlayerTool.Gift, "🎁"),
         (PlayerTool.Tool, "🔧"),
         (PlayerTool.Reindeer, "🦌"),
+        (PlayerTool.Lokatepe, "🐇"),
+        (PlayerTool.Vezero, "🦬"),
         (PlayerTool.Wolf, "🐺")
     ];
 
@@ -65,6 +69,8 @@ public partial class Home
     private bool _loopStarted;
     private bool _follow;
     private bool _toastsEnabled = true;
+    private bool _soundEnabled;
+    private long _lastVoiceTick;
     private int _nextToastId;
 
     private sealed record Toast(int Id, WorldEvent Event, DateTime Until);
@@ -279,6 +285,9 @@ public partial class Home
         }
 
         var bubbleTicks = Math.Max(2, _speed / 10);
+        var activities = new string[elves.Count];
+        var voiceWords = new List<string>();
+        var voiceData = new List<double>();
         var o = 6;
         for (var i = 0; i < elves.Count; i++)
         {
@@ -296,7 +305,20 @@ public partial class Home
             data[o + 8] = elf.HasTool ? 1 : 0;
             data[o + 9] = elf.Count(ResourceType.Gift) > 0 ? 1 : 0;
             data[o + 10] = speaking && elf.UtteranceTo is { } to && _elfIndex.TryGetValue(to, out var listener) ? listener : -1;
+            data[o + 11] = (int)elf.Action;
+            data[o + 12] = elf.Inventory.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).Select(kv => (int)kv.Key).FirstOrDefault(-1);
+            data[o + 13] = elf.ActionProgress > 0 ? 1 : 0;
             labels[i] = speaking ? elf.Utterance! + "!" : "";
+            activities[i] = Format.Activity(_engine, elf);
+
+            // Each elf has its own voice: hue and age set the pitch, sociability the tempo.
+            if (elf.Utterance is not null && elf.UtteranceTick > _lastVoiceTick && elf.Utterance != "!!")
+            {
+                voiceWords.Add(elf.Utterance);
+                voiceData.Add(i);
+                voiceData.Add(Math.Min(2, 0.9 + elf.Hue / 360 * 0.7 + (elf.IsChild ? 0.35 : 0)));
+                voiceData.Add(0.9 + elf.Personality.Sociability * 0.5);
+            }
             names[i] = elf.Name;
             _lastPositions[elf.Id] = (elf.X, elf.Y);
             o += ElfStride;
@@ -317,7 +339,7 @@ public partial class Home
             data[o + 1] = building.Y;
             data[o + 2] = (int)building.Type;
             data[o + 3] = building.Completed ? 1 : 0;
-            data[o + 4] = building.Completed || building.WoodRequired == 0 ? 1 : (double)building.WoodDelivered / building.WoodRequired;
+            data[o + 4] = building.Progress;
             o += 5;
         }
 
@@ -337,7 +359,13 @@ public partial class Home
             data[o + 1] = previous.Item2;
             data[o + 2] = animal.X;
             data[o + 3] = animal.Y;
-            data[o + 4] = animal.Kind == AnimalKind.Wolf ? 1 : animal.TamedBy is null ? 0 : 2;
+            data[o + 4] = animal.Kind switch
+            {
+                AnimalKind.Wolf => 1,
+                AnimalKind.Lokatepe => 3,
+                AnimalKind.Vezero => 4,
+                _ => animal.TamedBy is null ? 0 : 2
+            };
             _lastPositions[animal.Id] = (animal.X, animal.Y);
             o += 5;
         }
@@ -351,7 +379,14 @@ public partial class Home
             }
         }
 
+        var settlements = world.Settlements;
+        var settlementData = settlements.SelectMany(s => new double[] { s.X, s.Y, (int)s.Kind }).ToArray();
+        var settlementNames = settlements.Select(s => s.Name).ToArray();
+        _lastVoiceTick = world.Tick;
+
         await _module.InvokeVoidAsync("pushFrame", data, labels, names, durationMs);
+        await _module.InvokeVoidAsync("pushExtras", activities, settlementData, settlementNames,
+            _soundEnabled && _speed <= 20 ? voiceWords.ToArray() : Array.Empty<string>(), voiceData.ToArray());
     }
 
     private async Task DrawChartsAsync()
@@ -419,6 +454,12 @@ public partial class Home
                 break;
             case PlayerTool.Wolf:
                 _engine.SpawnWolf(x, y);
+                break;
+            case PlayerTool.Lokatepe:
+                _engine.SpawnLokatepe(x, y);
+                break;
+            case PlayerTool.Vezero:
+                _engine.SpawnVezero(x, y);
                 break;
         }
 
@@ -504,6 +545,15 @@ public partial class Home
 
     private void SetSpeed(int speed) => _speed = speed;
 
+    private async Task ToggleSoundAsync()
+    {
+        _soundEnabled = !_soundEnabled;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setSound", _soundEnabled, Ui.IsHungarian ? "hu-HU" : "en-US");
+        }
+    }
+
     private void SelectTool(PlayerTool tool) => _tool = tool;
 
     private async Task ToggleLanguageAsync()
@@ -513,6 +563,10 @@ public partial class Home
         if (_module is not null)
         {
             await _module.InvokeAsync<bool>("save", LanguageKey, Ui.Lang);
+            if (_soundEnabled)
+            {
+                await _module.InvokeVoidAsync("setSound", true, Ui.IsHungarian ? "hu-HU" : "en-US");
+            }
         }
     }
 

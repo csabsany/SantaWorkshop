@@ -31,6 +31,18 @@ public static partial class Ui
         ["tool.Tool"] = ("Tools", "Szerszám"),
         ["tool.Reindeer"] = ("Reindeer", "Rénszarvas"),
         ["tool.Wolf"] = ("Wolf", "Farkas"),
+        ["tool.Lokatepe"] = ("Lokatepe", "Lokatepe"),
+        ["tool.Vezero"] = ("Vezero", "Vezeró"),
+        ["help.Lokatepe"] = ("Click the map to release lokatepes: small, quick forest creatures that are easy prey.",
+            "Kattints a térképre, és lokatepéket engedsz szabadon: kicsi, fürge erdei lények, könnyű zsákmány."),
+        ["help.Vezero"] = ("Click the map to release a vezero herd: big shaggy beasts that fight back and can only be hunted in groups.",
+            "Kattints a térképre, és egy vezerócsordát engedsz szabadon: nagy, bozontos vadak, visszatámadnak, csak csapatban lehet elejteni őket."),
+        ["sound"] = ("Voices", "Hangok"),
+        ["soundTitle"] = ("Hear the elves speak (the selected elf, or the elves on screen when zoomed in)",
+            "Halld az elfek beszédét (a kiválasztott elfet, vagy nagyítva a képernyőn láthatókat)"),
+        ["act.Hunt"] = ("Hunting", "Vadászik"),
+        ["act.Mine"] = ("Breaking stone", "Követ fejt"),
+        ["elf.hunter"] = ("🏹 knows hunting", "🏹 ért a vadászathoz"),
         ["help.Reindeer"] = ("Click the map to release three reindeer. Elves who keep feeding them may tame them.",
             "Kattints a térképre, és három rénszarvast engedsz szabadon. Ha egy elf sokszor megeteti, megszelídítheti."),
         ["help.Wolf"] = ("Click the map to release a wolf. It hunts reindeer and elves until it starves or is driven away.",
@@ -236,13 +248,18 @@ public static partial class Ui
         (MemoryRegex("^Lost reindeer (?<n>.*)$"), "Elvesztette a rénszarvasát: {n}"),
         (MemoryRegex("^Attacked by a wolf$"), "Megtámadta egy farkas"),
         (MemoryRegex("^Saw a wolf$"), "Farkast látott"),
-        (MemoryRegex("^Drove away a wolf together$"), "Együtt elkergettek egy farkast")
+        (MemoryRegex("^Drove away a wolf together$"), "Együtt elkergettek egy farkast"),
+        (MemoryRegex("^Caught an animal and ate its meat$"), "Elkapott egy állatot, és megette a húsát"),
+        (MemoryRegex("^Brought down a vezero together$"), "Együtt elejtettek egy vezerót"),
+        (MemoryRegex("^Was gored by a vezero$"), "Megsebezte egy vezeró"),
+        (MemoryRegex("^The sky answered at the shrine$"), "Az ég válaszolt a szentélynél")
     ];
 
     private static readonly Dictionary<string, string> ResourceWords = new()
     {
         ["cookies"] = "süti", ["berries"] = "bogyó", ["Christmas magic"] = "karácsonyi varázslat",
-        ["wood"] = "fa", ["gifts"] = "ajándék", ["tools"] = "szerszám"
+        ["wood"] = "fa", ["gifts"] = "ajándék", ["tools"] = "szerszám", ["mushrooms"] = "gomba",
+        ["nuts"] = "dió", ["meat"] = "hús", ["stone"] = "kő"
     };
 
     private static Regex MemoryRegex(string pattern) => new(pattern, RegexOptions.CultureInvariant);
@@ -280,6 +297,7 @@ public static partial class Ui
         SantaWorkshop.Shared.Concept.Home => "🏠",
         SantaWorkshop.Shared.Concept.Forest => "🌲",
         SantaWorkshop.Shared.Concept.Energy => "✨",
+        SantaWorkshop.Shared.Concept.Animal => "🐾",
         _ => "🔧"
     };
 }
