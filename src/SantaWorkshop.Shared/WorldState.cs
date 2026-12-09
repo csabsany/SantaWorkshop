@@ -36,6 +36,10 @@ public class WorldState
 
     public List<Building> Buildings { get; set; } = [];
 
+    public List<Field> Fields { get; set; } = [];
+
+    public List<Animal> Animals { get; set; } = [];
+
     public List<WorldEvent> Events { get; set; } = [];
 
     public List<StatsSample> History { get; set; } = [];

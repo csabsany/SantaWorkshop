@@ -74,7 +74,14 @@ public class SimulationTests
     [Fact]
     public void Events_AreLocalizedInBothLanguages_AndSomeAreEmergent()
     {
-        var engine = RunDays(2, 200);
+        var engine = RunDays(2, 50);
+        var tree = engine.World.Buildings[0];
+        engine.SpawnReindeer(tree.X + 4, tree.Y + 4);
+        engine.SpawnWolf(tree.X + 10, tree.Y);
+        for (var i = 0; i < 250 * SimConstants.TicksPerDay; i++)
+        {
+            engine.Tick();
+        }
 
         Assert.All(engine.World.Events, entry =>
         {
@@ -87,6 +94,38 @@ public class SimulationTests
         });
         Assert.Contains(engine.World.Events, Texts.IsEmergent);
         Assert.NotEmpty(engine.Conversations);
+    }
+
+    [Fact]
+    public void Farming_IsDiscoveredFromWildBushesAndSpreads()
+    {
+        var engine = RunDays(4, 250);
+
+        Assert.Contains(engine.World.Events, e => e.Key == "farm.discovered");
+        Assert.True(engine.World.Elves.Count(e => e.KnowsFarming) >= 3);
+        Assert.Contains(engine.World.Fields, f => !f.Wild && f.FarmerId is not null);
+    }
+
+    [Fact]
+    public void Animals_ReindeerGetTamedAndWolvesThreatenElves()
+    {
+        var engine = RunDays(2, 40);
+        var tree = engine.World.Buildings[0];
+        engine.SpawnReindeer(tree.X + 3, tree.Y + 3);
+        for (var i = 0; i < 80 * SimConstants.TicksPerDay; i++)
+        {
+            engine.Tick();
+        }
+
+        Assert.Contains(engine.World.Animals, a => a.Kind == AnimalKind.Reindeer && a.TamedBy is not null);
+
+        engine.SpawnWolf(tree.X + 2, tree.Y);
+        for (var i = 0; i < 40 * SimConstants.TicksPerDay; i++)
+        {
+            engine.Tick();
+        }
+
+        Assert.Contains(engine.World.Events, e => e.Key is "wolf.attack" or "wolf.kill" or "wolf.repelled.first" or "wolf.repelled");
     }
 
     [Fact]

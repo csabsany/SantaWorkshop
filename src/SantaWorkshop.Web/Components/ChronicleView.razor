@@ -31,7 +31,7 @@
         }
         <div class="event @entry.Importance.ToString().ToLowerInvariant() @(Texts.IsEmergent(entry) ? "emergent" : "")">
             <span class="icon">@(Texts.IsEmergent(entry) ? "✨" : Format.Category(entry.Category))</span>
-            <span>@Ui.Event(entry)</span>
+            <span><EventText Entry="entry" World="World" OnElfClick="OnElfClick" /></span>
         </div>
     }
     @if (!any)
@@ -46,6 +46,9 @@
 
     [Parameter, EditorRequired]
     public WorldState World { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<Guid> OnElfClick { get; set; }
 
     private IEnumerable<WorldEvent> Visible()
     {

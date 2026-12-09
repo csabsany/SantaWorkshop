@@ -13,7 +13,9 @@ public enum PlayerTool
     Cookies,
     Magic,
     Gift,
-    Tool
+    Tool,
+    Reindeer,
+    Wolf
 }
 
 public partial class Home
@@ -31,7 +33,9 @@ public partial class Home
         (PlayerTool.Cookies, "🍪"),
         (PlayerTool.Magic, "✨"),
         (PlayerTool.Gift, "🎁"),
-        (PlayerTool.Tool, "🔧")
+        (PlayerTool.Tool, "🔧"),
+        (PlayerTool.Reindeer, "🦌"),
+        (PlayerTool.Wolf, "🐺")
     ];
 
     private readonly Dictionary<Guid, (int X, int Y)> _lastPositions = [];
@@ -256,13 +260,17 @@ public partial class Home
         var elves = world.Elves;
         var piles = world.Piles;
         var buildings = world.Buildings;
-        var data = new double[4 + elves.Count * ElfStride + piles.Count * 4 + buildings.Count * 5];
+        var fields = world.Fields;
+        var animals = world.Animals;
+        var data = new double[6 + elves.Count * ElfStride + piles.Count * 4 + buildings.Count * 5 + fields.Count * 4 + animals.Count * 5];
         var labels = new string[elves.Count];
         var names = new string[elves.Count];
         data[0] = world.Hour;
         data[1] = elves.Count;
         data[2] = piles.Count;
         data[3] = buildings.Count;
+        data[4] = fields.Count;
+        data[5] = animals.Count;
 
         _elfIndex.Clear();
         for (var i = 0; i < elves.Count; i++)
@@ -271,7 +279,7 @@ public partial class Home
         }
 
         var bubbleTicks = Math.Max(2, _speed / 10);
-        var o = 4;
+        var o = 6;
         for (var i = 0; i < elves.Count; i++)
         {
             var elf = elves[i];
@@ -313,9 +321,31 @@ public partial class Home
             o += 5;
         }
 
-        if (_lastPositions.Count > elves.Count * 2)
+        foreach (var field in fields)
         {
-            foreach (var id in _lastPositions.Keys.Where(id => !_elfIndex.ContainsKey(id)).ToList())
+            data[o] = field.X;
+            data[o + 1] = field.Y;
+            data[o + 2] = field.Growth;
+            data[o + 3] = field.Wild ? 1 : 0;
+            o += 4;
+        }
+
+        foreach (var animal in animals)
+        {
+            var previous = advanced && _lastPositions.TryGetValue(animal.Id, out var p) ? p : (animal.X, animal.Y);
+            data[o] = previous.Item1;
+            data[o + 1] = previous.Item2;
+            data[o + 2] = animal.X;
+            data[o + 3] = animal.Y;
+            data[o + 4] = animal.Kind == AnimalKind.Wolf ? 1 : animal.TamedBy is null ? 0 : 2;
+            _lastPositions[animal.Id] = (animal.X, animal.Y);
+            o += 5;
+        }
+
+        if (_lastPositions.Count > (elves.Count + animals.Count) * 2)
+        {
+            var alive = elves.Select(e => e.Id).Concat(animals.Select(a => a.Id)).ToHashSet();
+            foreach (var id in _lastPositions.Keys.Where(id => !alive.Contains(id)).ToList())
             {
                 _lastPositions.Remove(id);
             }
@@ -384,6 +414,12 @@ public partial class Home
             case PlayerTool.Tool:
                 _engine.SpawnTool(x, y);
                 break;
+            case PlayerTool.Reindeer:
+                _engine.SpawnReindeer(x, y);
+                break;
+            case PlayerTool.Wolf:
+                _engine.SpawnWolf(x, y);
+                break;
         }
 
         await PushFrameAsync(1, advanced: false);
@@ -429,6 +465,23 @@ public partial class Home
         _selectedElf = id;
         _tab = "elf";
         _ = PushFrameAsync(1, advanced: false);
+    }
+
+    /// <summary>Selects an elf and makes the map jump to it and follow it, without leaving the current tab.</summary>
+    private async Task FocusElfAsync(Guid id)
+    {
+        if (_engine?.World.FindElf(id) is null)
+        {
+            return;
+        }
+
+        _selectedElf = id;
+        _follow = true;
+        await PushFrameAsync(1, advanced: false);
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setFollow", true);
+        }
     }
 
     private void ClearSelection()

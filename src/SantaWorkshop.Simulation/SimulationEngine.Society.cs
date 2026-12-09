@@ -344,6 +344,8 @@ public sealed partial class SimulationEngine
 
         AgeElves();
         RotFood();
+        GrowFields();
+        DailyAnimals();
         AnalyseLexicon();
         AnalyseFamilies();
         RecomputeInfluence();
@@ -388,6 +390,7 @@ public sealed partial class SimulationEngine
             if (elf.Age == SimConstants.AdultAgeDays)
             {
                 Log(EventCategory.Birth, EventImportance.Minor, "grownup", elf.Name);
+                InheritFarming(elf);
             }
 
             if (elf.Age > elf.MaxAge && Chance(0.12))
@@ -397,8 +400,14 @@ public sealed partial class SimulationEngine
         }
     }
 
-    private void RotFood() =>
-        World.Piles.RemoveAll(p => p.Type == ResourceType.Berry && World.Day - p.CreatedDay > 12);
+    private void RotFood()
+    {
+        foreach (var pile in World.Piles.Where(p => p.Type == ResourceType.Berry && World.Day - p.CreatedDay > 12).ToList())
+        {
+            World.Piles.Remove(pile);
+            MaybeSprout(pile.X, pile.Y, 0.35);
+        }
+    }
 
     private void AnalyseLexicon()
     {
@@ -549,6 +558,7 @@ public sealed partial class SimulationEngine
         Activity.Baking => "baker",
         Activity.Crafting => "toolmaker",
         Activity.Exploring => "explorer",
+        Activity.Farming => "farmer",
         _ => "storyteller"
     };
 

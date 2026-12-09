@@ -78,6 +78,8 @@ public class Elf
 
     public bool HasTool { get; set; }
 
+    public bool KnowsFarming { get; set; }
+
     public Dictionary<ResourceType, int> Inventory { get; set; } = [];
 
     public List<KnownPlace> KnownPlaces { get; set; } = [];

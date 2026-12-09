@@ -1,0 +1,60 @@
+@using System.Text.RegularExpressions
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+@* Renders a chronicle event; names of living elves become links. *@
+@foreach (var (text, elfId) in Parts())
+{
+    if (elfId is { } id)
+    {
+        <a class="elf-link" @onclick="() => OnElfClick.InvokeAsync(id)" @onclick:stopPropagation="true">@text</a>
+    }
+    else
+    {
+        @text
+    }
+}
+
+@code {
+    private static readonly Regex Placeholder = new(@"\{(\d+)\}", RegexOptions.CultureInvariant);
+
+    [Parameter, EditorRequired]
+    public WorldEvent Entry { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public WorldState World { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<Guid> OnElfClick { get; set; }
+
+    private IEnumerable<(string Text, Guid? ElfId)> Parts()
+    {
+        if (Entry.Key is null)
+        {
+            yield return (Entry.Message, null);
+            yield break;
+        }
+
+        var template = Texts.Template(Ui.Lang, Entry.Key);
+        var args = Entry.Args ?? [];
+        var position = 0;
+        foreach (Match match in Placeholder.Matches(template))
+        {
+            if (match.Index > position)
+            {
+                yield return (template[position..match.Index], null);
+            }
+
+            var index = int.Parse(match.Groups[1].Value);
+            var argument = index < args.Length ? args[index] : "";
+            var elf = Texts.IsElfArgument(Entry.Key, index) ? World.Elves.FirstOrDefault(e => e.Name == argument) : null;
+            yield return (Texts.Argument(Ui.Lang, argument), elf?.Id);
+            position = match.Index + match.Length;
+        }
+
+        if (position < template.Length)
+        {
+            yield return (template[position..], null);
+        }
+    }
+}

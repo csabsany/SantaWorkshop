@@ -29,6 +29,18 @@ public static partial class Ui
         ["tool.Magic"] = ("Magic", "Varázslat"),
         ["tool.Gift"] = ("Gifts", "Ajándék"),
         ["tool.Tool"] = ("Tools", "Szerszám"),
+        ["tool.Reindeer"] = ("Reindeer", "Rénszarvas"),
+        ["tool.Wolf"] = ("Wolf", "Farkas"),
+        ["help.Reindeer"] = ("Click the map to release three reindeer. Elves who keep feeding them may tame them.",
+            "Kattints a térképre, és három rénszarvast engedsz szabadon. Ha egy elf sokszor megeteti, megszelídítheti."),
+        ["help.Wolf"] = ("Click the map to release a wolf. It hunts reindeer and elves until it starves or is driven away.",
+            "Kattints a térképre, és szabadon engedsz egy farkast. Rénszarvasra és elfekre vadászik, amíg éhen nem hal vagy el nem kergetik."),
+        ["act.Farm"] = ("Farming", "Gazdálkodik"),
+        ["act.TendAnimal"] = ("Feeding a reindeer", "Rénszarvast etet"),
+        ["act.Flee"] = ("Running from a wolf", "Menekül egy farkas elől"),
+        ["act.Defend"] = ("Standing up to a wolf", "Szembeszáll egy farkassal"),
+        ["elf.farmer"] = ("🌱 knows farming", "🌱 ért a földműveléshez"),
+        ["elf.reindeer"] = ("🦌 reindeer: {0}", "🦌 rénszarvasa: {0}"),
         ["help.Inspect"] = ("Click an elf to observe its mind. You cannot command them.", "Kattints egy elfre, hogy belelásd a fejébe. Irányítani nem tudod őket."),
         ["help.Cookies"] = ("Click the map to drop a batch of cookies.", "Kattints a térképre, és sütit szórsz oda."),
         ["help.Magic"] = ("Click the map to add Christmas magic (energy).", "Kattints a térképre, és karácsonyi varázslatot (energiát) adsz."),
@@ -217,7 +229,14 @@ public static partial class Ui
         (MemoryRegex("^Received a gift from (?<n>.+)$"), "Ajándékot kapott tőle: {n}"),
         (MemoryRegex("^Gave a gift to (?<n>.+)$"), "Ajándékot adott neki: {n}"),
         (MemoryRegex("^(?<n>.+) stole my food$"), "{n} ellopta az ételét"),
-        (MemoryRegex("^Took food from (?<n>.+)$"), "Ételt vett el tőle: {n}")
+        (MemoryRegex("^Took food from (?<n>.+)$"), "Ételt vett el tőle: {n}"),
+        (MemoryRegex("^Realised that berries grow into bushes$"), "Rájött, hogy a bogyóból bokor nő"),
+        (MemoryRegex("^Fed a reindeer$"), "Megetetett egy rénszarvast"),
+        (MemoryRegex("^Tamed a reindeer named (?<n>.+)$"), "Megszelídített egy rénszarvast: {n}"),
+        (MemoryRegex("^Lost reindeer (?<n>.*)$"), "Elvesztette a rénszarvasát: {n}"),
+        (MemoryRegex("^Attacked by a wolf$"), "Megtámadta egy farkas"),
+        (MemoryRegex("^Saw a wolf$"), "Farkast látott"),
+        (MemoryRegex("^Drove away a wolf together$"), "Együtt elkergettek egy farkast")
     ];
 
     private static readonly Dictionary<string, string> ResourceWords = new()

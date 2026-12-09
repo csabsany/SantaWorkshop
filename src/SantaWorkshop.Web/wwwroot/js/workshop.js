@@ -6,8 +6,10 @@ const TERRAIN_RES = 16;
 const ELF_STRIDE = 11;
 const PILE_STRIDE = 4;
 const BUILDING_STRIDE = 5;
+const FIELD_STRIDE = 4;
+const ANIMAL_STRIDE = 5;
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 10;
+const MAX_ZOOM = 6;
 
 const TILE_COLORS = ["#eef3f9", "#2f6b3f", "#bfe3f4", "#eef3f9", "#eef3f9", "#eef3f9", "#eef3f9"];
 
@@ -29,7 +31,7 @@ export function init(canvasElement, dotnetRef) {
 
     canvas.addEventListener("wheel", e => {
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
         zoomAt(factor, e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
     }, { passive: false });
 
@@ -91,7 +93,7 @@ export function resetView() {
 
 export function setFollow(follow) {
     view.follow = follow;
-    if (follow && view.zoom < 3) view.zoom = 4;
+    if (follow && view.zoom < 2.5) view.zoom = 2.5;
 }
 
 function baseScale() {
@@ -308,6 +310,91 @@ function drawPile(type, x, y) {
     }
 }
 
+function drawField(x, y, growth, wild) {
+    if (!wild) {
+        ctx.fillStyle = "#7a5634";
+        ctx.fillRect(x - TILE / 2 + 0.5, y - TILE / 2 + 0.5, TILE - 1, TILE - 1);
+        ctx.fillStyle = "#5e3f22";
+        ctx.fillRect(x - TILE / 2 + 0.5, y - 1, TILE - 1, 0.6);
+        ctx.fillRect(x - TILE / 2 + 0.5, y + 1.5, TILE - 1, 0.6);
+    }
+    const size = 1 + growth * 2.6;
+    ctx.fillStyle = wild ? "#4c8a3e" : "#3fae4f";
+    ctx.beginPath();
+    ctx.arc(x - 1, y, size * 0.8, 0, Math.PI * 2);
+    ctx.arc(x + 1.2, y - 0.6, size * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    if (growth >= 1) {
+        ctx.fillStyle = "#c0306b";
+        for (const [dx, dy] of [[-1.6, -0.8], [0.8, 0.6], [1.8, -1.6], [-0.4, 1.4]]) {
+            ctx.beginPath();
+            ctx.arc(x + dx, y + dy, 0.8, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+}
+
+function drawAnimal(kind, x, y, direction) {
+    const flip = direction < 0 ? -1 : 1;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(flip, 1);
+    if (kind === 1) {
+        // Wolf
+        ctx.fillStyle = "#5d6168";
+        ctx.beginPath();
+        ctx.ellipse(0, 0.5, 3.6, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-3.2, 1.5, 0.9, 2.2);
+        ctx.fillRect(2.2, 1.5, 0.9, 2.2);
+        ctx.beginPath();
+        ctx.moveTo(-3.4, 0);
+        ctx.lineTo(-6, -1.2);
+        ctx.lineTo(-3.4, 1);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(3.8, -1.2, 1.9, 1.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(3.2, -2.2);
+        ctx.lineTo(3.6, -4);
+        ctx.lineTo(4.3, -2.3);
+        ctx.fill();
+        ctx.fillStyle = "#ff3b30";
+        ctx.fillRect(4.4, -1.6, 0.6, 0.6);
+    } else {
+        // Reindeer (kind 2 = tamed, wears a red collar)
+        ctx.fillStyle = "#8b5a2b";
+        ctx.beginPath();
+        ctx.ellipse(0, 0.5, 3.4, 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(-2.8, 1.5, 0.8, 2.4);
+        ctx.fillRect(2, 1.5, 0.8, 2.4);
+        ctx.beginPath();
+        ctx.ellipse(3.6, -1.6, 1.5, 1.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#d9c3a0";
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(3.2, -2.6);
+        ctx.lineTo(2.4, -4.8);
+        ctx.moveTo(2.8, -3.8);
+        ctx.lineTo(1.6, -4.4);
+        ctx.moveTo(3.8, -2.6);
+        ctx.lineTo(4.4, -4.8);
+        ctx.stroke();
+        ctx.fillStyle = kind === 2 ? "#e5484d" : "#3b2414";
+        ctx.beginPath();
+        ctx.arc(5, -1.6, kind === 2 ? 0.8 : 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (kind === 2) {
+            ctx.fillStyle = "#e5484d";
+            ctx.fillRect(2.2, -1.2, 1, 1.6);
+        }
+    }
+    ctx.restore();
+}
+
 function elfPosition(o, alpha) {
     return {
         x: (frame[o] + (frame[o + 2] - frame[o]) * alpha) * TILE + TILE / 2,
@@ -325,9 +412,12 @@ function draw() {
 
     const alpha = frame ? Math.min(1, (performance.now() - frameTime) / frameDuration) : 0;
     const elfCount = frame ? frame[1] : 0, pileCount = frame ? frame[2] : 0, buildingCount = frame ? frame[3] : 0;
-    const elvesStart = 4;
+    const fieldCount = frame ? frame[4] : 0, animalCount = frame ? frame[5] : 0;
+    const elvesStart = 6;
     const pilesStart = elvesStart + elfCount * ELF_STRIDE;
     const buildingsStart = pilesStart + pileCount * PILE_STRIDE;
+    const fieldsStart = buildingsStart + buildingCount * BUILDING_STRIDE;
+    const animalsStart = fieldsStart + fieldCount * FIELD_STRIDE;
 
     if (view.follow && frame) {
         for (let e = 0; e < elfCount; e++) {
@@ -369,9 +459,20 @@ function draw() {
         }
     }
 
+    for (let f = 0; f < fieldCount; f++) {
+        const o = fieldsStart + f * FIELD_STRIDE;
+        drawField(frame[o] * TILE + TILE / 2, frame[o + 1] * TILE + TILE / 2, frame[o + 2], frame[o + 3]);
+    }
+
     for (let p = 0; p < pileCount; p++) {
         const o = pilesStart + p * PILE_STRIDE;
         drawPile(frame[o + 2], frame[o] * TILE + TILE / 2, frame[o + 1] * TILE + TILE / 2);
+    }
+
+    for (let a = 0; a < animalCount; a++) {
+        const o = animalsStart + a * ANIMAL_STRIDE;
+        const pos = elfPosition(o, alpha);
+        drawAnimal(frame[o + 4], pos.x, pos.y, frame[o + 2] - frame[o]);
     }
 
     // Dashed lines show who is talking to whom.
@@ -464,7 +565,7 @@ function draw() {
             ctx.fillStyle = "#cfe0ff";
             ctx.fillText("z z", p.x + 10 * dpr, p.y - 12 * dpr);
         }
-        if (view.zoom >= 3 || selected) {
+        if (view.zoom >= 2.5 || selected) {
             const name = names[e];
             ctx.font = `${selected ? "bold " : ""}${10 * dpr}px sans-serif`;
             const tw = ctx.measureText(name).width + 6 * dpr;

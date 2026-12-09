@@ -48,8 +48,8 @@
                 <canvas @ref="_canvas" class="@(_tool == PlayerTool.Inspect ? "inspect" : "drop")"></canvas>
 
                 <div class="zoom-controls">
-                    <button @onclick="() => ZoomAsync(1.5)" title="@Ui.T("zoomIn")">＋</button>
-                    <button @onclick="() => ZoomAsync(1 / 1.5)" title="@Ui.T("zoomOut")">－</button>
+                    <button @onclick="() => ZoomAsync(1.25)" title="@Ui.T("zoomIn")">＋</button>
+                    <button @onclick="() => ZoomAsync(1 / 1.25)" title="@Ui.T("zoomOut")">－</button>
                     <button @onclick="ResetViewAsync" title="@Ui.T("zoomReset")">⤢</button>
                     <button class="@(_follow ? "active" : "")" disabled="@(SelectedElf is null)"
                             @onclick="ToggleFollowAsync" title="@Ui.T("followTitle")">@Ui.T("follow")</button>
@@ -60,7 +60,7 @@
                     {
                         <div @key="toast.Id" class="toast" @onclick="() => DismissToast(toast)" title="@Ui.T("toast.close")">
                             <div class="toast-title">@Ui.T("toast.title") · @Ui.T("dayHeader", toast.Event.Day)</div>
-                            <div class="toast-text">@Ui.Event(toast.Event)</div>
+                            <div class="toast-text"><EventText Entry="toast.Event" World="_engine!.World" OnElfClick="FocusElfAsync" /></div>
                             @if (SantaWorkshop.Simulation.Texts.Explain(Ui.Lang, toast.Event.Key) is { } why)
                             {
                                 <div class="toast-why">@why</div>
@@ -97,10 +97,10 @@
                     @switch (_tab)
                     {
                         case "chronicle":
-                            <ChronicleView World="_engine.World" />
+                            <ChronicleView World="_engine.World" OnElfClick="FocusElfAsync" />
                             break;
                         case "dialogues":
-                            <DialogueView Engine="_engine" SelectedElfId="_selectedElf" OnSelectElf="SelectElf" />
+                            <DialogueView Engine="_engine" SelectedElfId="_selectedElf" OnSelectElf="FocusElfAsync" />
                             break;
                         case "charts":
                             <h3>@Ui.T("chart.population")</h3>

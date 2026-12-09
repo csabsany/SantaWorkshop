@@ -32,6 +32,7 @@ public sealed partial class SimulationEngine
     {
         World.Tick++;
         UpdateEnvironment();
+        UpdateAnimals();
 
         foreach (var elf in World.Elves.ToArray())
         {

@@ -78,6 +78,10 @@ public sealed partial class SimulationEngine
         {
             elf.Happiness = Math.Min(1, elf.Happiness + 0.03);
         }
+        else
+        {
+            MaybeSprout(elf.X, elf.Y, 0.02);
+        }
     }
 
     private void ProcessMemories(Elf elf)

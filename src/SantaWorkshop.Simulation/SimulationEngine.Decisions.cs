@@ -13,6 +13,11 @@ public sealed partial class SimulationEngine
             elf.ActionTicks--;
         }
 
+        if (ReactToWolves(elf))
+        {
+            return;
+        }
+
         var urgent = (elf.Hunger > 0.8 && elf.FoodCarried == 0 && elf.Action != ElfAction.SeekFood)
                      || (elf.Energy < 0.12 && elf.Action != ElfAction.Rest);
         if (!urgent && elf.Action != ElfAction.Idle && elf.ActionTicks > 0)
@@ -94,6 +99,9 @@ public sealed partial class SimulationEngine
         {
             _options.Add((ElfAction.GiveGift, 0.35 + p.Generosity * 0.6));
         }
+
+        _options.Add((ElfAction.Farm, FarmScore(elf)));
+        _options.Add((ElfAction.TendAnimal, TendScore(elf)));
 
         for (var i = 0; i < _options.Count; i++)
         {
@@ -198,12 +206,21 @@ public sealed partial class SimulationEngine
         ElfAction.Deposit => BeginDeposit(elf),
         ElfAction.Collect => BeginCollect(elf),
         ElfAction.GiveGift => BeginGiveGift(elf),
+        ElfAction.Farm => BeginFarm(elf),
+        ElfAction.TendAnimal => BeginTend(elf),
         _ => false
     };
 
     private bool BeginSeekFood(Elf elf, bool allowExplore)
     {
         var pile = NearestVisiblePile(elf, p => IsFood(p.Type));
+        var ripe = NearestRipeField(elf, SimConstants.VisionRadius);
+        if (ripe is not null && (pile is null || Distance(elf.X, elf.Y, ripe.X, ripe.Y) < Distance(elf.X, elf.Y, pile.X, pile.Y)))
+        {
+            SetAction(elf, ElfAction.SeekFood, ripe.X, ripe.Y, ripe.Id, 40);
+            return true;
+        }
+
         if (pile is not null)
         {
             SetAction(elf, ElfAction.SeekFood, pile.X, pile.Y, pile.Id, 40);

@@ -29,6 +29,14 @@
     </p>
 
     <div class="kin">
+        @if (Elf.KnowsFarming)
+        {
+            <span class="chip">@Ui.T("elf.farmer")</span>
+        }
+        @if (Engine.World.Animals.FirstOrDefault(a => a.TamedBy == Elf.Id) is { } reindeer)
+        {
+            <span class="chip">@Ui.T("elf.reindeer", reindeer.Name ?? "?")</span>
+        }
         @Kin(Ui.T("elf.partner"), Elf.PartnerId)
         @Kin(Ui.T("elf.parent"), Elf.ParentA)
         @Kin(Ui.T("elf.parent"), Elf.ParentB)

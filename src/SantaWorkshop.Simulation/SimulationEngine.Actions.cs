@@ -7,6 +7,7 @@ public sealed partial class SimulationEngine
     private int ArrivalRange(Elf elf) => elf.Action switch
     {
         ElfAction.Socialize or ElfAction.GiveGift or ElfAction.FollowParent => 1,
+        ElfAction.TendAnimal or ElfAction.Defend => 1,
         ElfAction.Build or ElfAction.Bake or ElfAction.Craft or ElfAction.Deposit => 1,
         ElfAction.SeekFood or ElfAction.Collect => FindBuilding(elf.TargetId) is null ? 0 : 1,
         _ => 0
@@ -14,6 +15,20 @@ public sealed partial class SimulationEngine
 
     private void Move(Elf elf)
     {
+        if (elf.TargetId is { } animalId && elf.Action is ElfAction.TendAnimal or ElfAction.Defend)
+        {
+            var animal = FindAnimal(animalId);
+            if (animal is null || Distance(elf.X, elf.Y, animal.X, animal.Y) > 20)
+            {
+                Idle(elf);
+            }
+            else
+            {
+                elf.TargetX = animal.X;
+                elf.TargetY = animal.Y;
+            }
+        }
+
         if (elf.TargetId is { } id && elf.Action is ElfAction.Socialize or ElfAction.GiveGift or ElfAction.FollowParent)
         {
             var other = World.FindElf(id);
@@ -115,6 +130,14 @@ public sealed partial class SimulationEngine
             Remember(elf, MemoryTypes.FoundLocation, Guid.Empty, "Found a forest", 0.1);
         }
 
+        foreach (var field in World.Fields)
+        {
+            if (field.Ripe && Distance(elf.X, elf.Y, field.X, field.Y) <= SimConstants.VisionRadius)
+            {
+                LearnPlace(elf, Concept.Food, field.X, field.Y, heard: false);
+            }
+        }
+
         foreach (var building in World.Buildings)
         {
             if (building.Completed && Distance(elf.X, elf.Y, building.X, building.Y) <= SimConstants.VisionRadius)
@@ -171,6 +194,15 @@ public sealed partial class SimulationEngine
             case ElfAction.GiveGift:
                 ArriveGiveGift(elf);
                 break;
+            case ElfAction.Farm:
+                ArriveFarm(elf);
+                break;
+            case ElfAction.TendAnimal:
+                ArriveTend(elf);
+                break;
+            case ElfAction.Flee:
+                Idle(elf);
+                break;
         }
     }
 
@@ -191,6 +223,19 @@ public sealed partial class SimulationEngine
 
     private void ArriveSeekFood(Elf elf)
     {
+        var field = FindField(elf.TargetId);
+        if (field is not null)
+        {
+            if (field.Ripe)
+            {
+                Harvest(elf, field);
+                Eat(elf);
+            }
+
+            Idle(elf);
+            return;
+        }
+
         var building = FindBuilding(elf.TargetId);
         if (building is not null)
         {
@@ -402,7 +447,7 @@ public sealed partial class SimulationEngine
         }
 
         elf.ActionProgress = 0;
-        elf.AddItem(ResourceType.Wood);
+        elf.AddItem(ResourceType.Wood, HasReindeerNearby(elf) ? 2 : 1);
         AddSkill(elf, Activity.Chopping, 0.015);
         if (elf.HasTool && Chance(0.01))
         {

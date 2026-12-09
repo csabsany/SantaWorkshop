@@ -282,6 +282,11 @@ button.active-soft {
 
 .mini-dialogues .ok::before { content: ""; }
 
+.elf-link {
+    color: var(--gold);
+    text-decoration: underline dotted;
+}
+
 .map canvas.drop {
     cursor: crosshair;
 }

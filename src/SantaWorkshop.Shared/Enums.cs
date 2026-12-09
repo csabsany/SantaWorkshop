@@ -56,7 +56,11 @@ public enum ElfAction
     Deposit,
     Collect,
     GiveGift,
-    FollowParent
+    FollowParent,
+    Farm,
+    TendAnimal,
+    Flee,
+    Defend
 }
 
 public enum Activity
@@ -66,7 +70,14 @@ public enum Activity
     Building,
     Baking,
     Crafting,
-    Socializing
+    Socializing,
+    Farming
+}
+
+public enum AnimalKind
+{
+    Reindeer,
+    Wolf
 }
 
 public enum EventCategory

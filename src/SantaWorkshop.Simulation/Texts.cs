@@ -66,8 +66,50 @@ public static class Texts
             "Hagyomány született: az elfek mostantól minden nap összegyűlnek ({0})."),
         ["tradition"] = ("A new tradition emerged: the {0}.", "Új hagyomány született: {0}."),
         ["population"] = ("The population reached {0} elves.", "A népesség elérte a {0} főt."),
-        ["century"] = ("Day {0}: {1} elves live in the workshop, speaking {2} words.", "{0}. nap: {1} elf él a műhelyben, és {2} szót beszélnek.")
+        ["century"] = ("Day {0}: {1} elves live in the workshop, speaking {2} words.", "{0}. nap: {1} elf él a műhelyben, és {2} szót beszélnek."),
+        ["farm.discovered"] = ("{0} realised that berries left on the ground grow into new bushes. Farming was invented!",
+            "{0} rájött, hogy a földön hagyott bogyókból új bokor nő. Feltalálták a földművelést!"),
+        ["farm.rediscovered"] = ("{0} also worked out that berries grow into bushes.", "{0} is rájött magától, hogy a bogyóból bokor nő."),
+        ["farm.learned"] = ("{0} learned farming by watching {1}.", "{0} ellesett a földművelést tőle: {1}."),
+        ["farm.inherited"] = ("{0} learned farming from the family.", "{0} a családjától tanulta meg a földművelést."),
+        ["farm.spread"] = ("{0} elves now know how to farm.", "Már {0} elf ért a földműveléshez."),
+        ["farm.firstHarvest"] = ("{0} harvested the first field planted on purpose.", "{0} learatta az első szándékosan ültetett bokrot."),
+        ["player.reindeer"] = ("A small herd of reindeer wandered in ({0}, {1}).", "Néhány rénszarvas tévedt a vidékre ({0}, {1})."),
+        ["player.wolf"] = ("A wolf appeared ({0}, {1}).", "Egy farkas bukkant fel ({0}, {1})."),
+        ["tame.first"] = ("{0} tamed a reindeer by feeding it again and again, and named it \"{1}\".",
+            "{0} megszelídített egy rénszarvast, mert újra és újra megetette. A neve: „{1}”."),
+        ["tame"] = ("{0} tamed a reindeer: \"{1}\".", "{0} megszelídített egy rénszarvast: „{1}”."),
+        ["wolf.attack"] = ("A wolf attacked {0}.", "Egy farkas megtámadta: {0}."),
+        ["wolf.kill"] = ("A wolf brought down a reindeer.", "Egy farkas elejtett egy rénszarvast."),
+        ["wolf.repelled.first"] = ("{0} elves stood together and drove a wolf away.", "{0} elf összefogott, és együtt elkergettek egy farkast."),
+        ["wolf.repelled"] = ("{0} elves drove a wolf away.", "{0} elf elkergetett egy farkast."),
+        ["wolf.starved"] = ("A wolf starved in the snow.", "Egy farkas éhen halt a hóban."),
+        ["reindeer.born"] = ("A reindeer calf was born.", "Rénszarvasborjú született.")
     };
+
+    // Argument positions that hold elf names, so the UI can turn them into links.
+    private static readonly Dictionary<string, int[]> ElfArguments = new()
+    {
+        ["ice.first"] = [0], ["ice"] = [0], ["discover.first"] = [0], ["discover"] = [0], ["bake.first"] = [0],
+        ["tool.first"] = [0], ["store.first"] = [0], ["gift.first"] = [0, 1], ["gift"] = [0, 1],
+        ["share.first"] = [0, 1], ["share"] = [0, 1], ["theft.first"] = [0, 1], ["theft"] = [0, 1],
+        ["knowledge.first"] = [0, 1], ["word.first"] = [0], ["word.invented"] = [0], ["word.drift"] = [0],
+        ["build.start"] = [0], ["birth.first"] = [0, 1, 2], ["birth.firstFamily"] = [0, 2, 3], ["birth.generation"] = [0],
+        ["birth"] = [0, 1, 2], ["birth.family"] = [0, 2, 3], ["death.first"] = [0], ["death"] = [0], ["grownup"] = [0],
+        ["adopted"] = [3], ["leader.first"] = [0], ["leader"] = [0], ["role.first"] = [0], ["role"] = [0],
+        ["farm.discovered"] = [0], ["farm.rediscovered"] = [0], ["farm.learned"] = [0, 1], ["farm.inherited"] = [0], ["farm.firstHarvest"] = [0],
+        ["tame.first"] = [0], ["tame"] = [0], ["wolf.attack"] = [0]
+    };
+
+    public static bool IsElfArgument(string key, int index) =>
+        ElfArguments.TryGetValue(key, out var indices) && indices.Contains(index);
+
+    /// <summary>The raw template with {n} placeholders, for UIs that render arguments as links.</summary>
+    public static string Template(string language, string key) =>
+        Events.TryGetValue(key, out var template) ? (language == Hungarian ? template.Hu : template.En) : key;
+
+    public static string Argument(string language, string argument) =>
+        argument.StartsWith('§') ? Term(language, argument[1..]) : argument;
 
     private static readonly Dictionary<string, (string En, string Hu)> Terms = new()
     {
@@ -95,6 +137,8 @@ public static class Texts
         ["role.toolmaker"] = ("toolmaker", "szerszámkészítő"),
         ["role.explorer"] = ("explorer", "felfedező"),
         ["role.storyteller"] = ("storyteller", "mesemondó"),
+        ["role.farmer"] = ("farmer", "földműves"),
+        ["cause.wolf"] = ("a wolf attack", "farkastámadás"),
         ["cause.starvation"] = ("starvation", "éhezés"),
         ["cause.exhaustion"] = ("exhaustion", "kimerültség"),
         ["cause.old age"] = ("old age", "öregség"),
@@ -197,7 +241,17 @@ public static class Texts
         ["store.first"] = ("Nobody told them to save for later. A generous elf started a shared pantry.",
             "Senki sem mondta nekik, hogy tegyenek félre. Egy nagylelkű elf közös kamrát kezdett."),
         ["birth.generation"] = ("Each generation inherits mixed personalities and fragments of its parents' language.",
-            "Minden nemzedék a szülők keveredő személyiségét és nyelvük töredékeit örökli.")
+            "Minden nemzedék a szülők keveredő személyiségét és nyelvük töredékeit örökli."),
+        ["farm.discovered"] = ("Farming is not programmed: an elf connected rotting berries with the new bush that grew in their place.",
+            "A földművelés nincs beprogramozva: egy elf összekapcsolta az elrohadt bogyókat a helyükön kinőtt bokorral."),
+        ["farm.firstHarvest"] = ("Planting has paid off for the first time, so others may start copying it.",
+            "Az ültetés most hozott először termést, ezért mások is utánozni kezdhetik."),
+        ["farm.spread"] = ("Nobody teaches a class: elves copy what they see their neighbours doing.",
+            "Nincs tanítás: az elfek azt lesik el, amit a szomszédaikon látnak."),
+        ["tame.first"] = ("No elf was told to tame animals. A generous elf kept sharing food with a reindeer until it trusted them.",
+            "Egyetlen elfnek sem mondta senki, hogy szelídítsen. Egy nagylelkű elf addig osztotta meg az ételét egy rénszarvassal, míg az meg nem bízott benne."),
+        ["wolf.repelled.first"] = ("There is no rule for defence. Brave elves stood their ground and those nearby joined them.",
+            "Nincs védekezési szabály. A bátrak nem hátráltak meg, a közelben lévők pedig melléjük álltak.")
     };
 
     /// <summary>True for events that arose from the simulation's evolution rather than a scripted rule.</summary>
@@ -213,6 +267,7 @@ public static class Texts
         {
             "adopted" => args.Length > 0 && int.TryParse(args[0], out var speakers) && speakers >= 10,
             "family.grown" => args.Length > 1 && int.TryParse(args[1], out var size) && size >= 8,
+            "farm.spread" => args.Length > 0 && int.TryParse(args[0], out var farmers) && farmers >= 3,
             _ => true
         };
     }
