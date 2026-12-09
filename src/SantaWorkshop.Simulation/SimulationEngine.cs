@@ -16,6 +16,7 @@ public sealed partial class SimulationEngine
     {
         World = world;
         _rng = new Random(seed ?? HashCode.Combine(world.Seed, world.Tick, Environment.TickCount));
+        ApplySettings(announce: false);
         RebuildComponents();
         RecomputeInfluence();
     }
@@ -27,13 +28,39 @@ public sealed partial class SimulationEngine
 
     public event Action<WorldEvent>? EventLogged;
 
-    public static SimulationEngine CreateNew(int seed) => new(WorldGenerator.Generate(seed), seed);
+    public static SimulationEngine CreateNew(int seed, SimulationSettings? settings = null) =>
+        new(WorldGenerator.Generate(seed, settings), seed);
+
+    /// <summary>The adjustable rules of the world. Call <see cref="ApplySettings"/> after changing them.</summary>
+    public SimulationSettings Settings => World.Settings;
+
+    /// <summary>Validates the settings and makes them take effect; logs a chronicle entry if requested.</summary>
+    public void ApplySettings(bool announce)
+    {
+        World.Settings.Normalize();
+        SimConstants.AdultAgeDays = World.Settings.AdultAgeDays;
+        if (announce)
+        {
+            Log(EventCategory.Player, EventImportance.Normal, "player.settings", $"§pop.{World.Settings.Preset}");
+        }
+    }
+
+    private double FertilityFactor => World.Settings.Fertility;
+
+    private double FoodFactor => World.Settings.WildFood;
+
+    public int MaxPopulation => World.Settings.MaxPopulation;
+
+    /// <summary>Map area relative to the original 100×100 world, so nature scales with the land.</summary>
+    private double AreaScale => World.Width * World.Height / 10000.0;
 
     public void Tick()
     {
         World.Tick++;
+        RebuildPileGrid();
         UpdateEnvironment();
         UpdateAnimals();
+        RefreshWolves();
 
         foreach (var elf in World.Elves.ToArray())
         {
@@ -143,7 +170,9 @@ public sealed partial class SimulationEngine
         }
 
         // Berries, mushrooms and nuts grow in forests; nuts at the sunny forest edge.
-        for (var attempt = 0; attempt < 5 && plantPiles < 220; attempt++)
+        var attempts = (int)Math.Round(8 * AreaScale * FoodFactor);
+        var plantCap = 300 * AreaScale * FoodFactor;
+        for (var attempt = 0; attempt < attempts && plantPiles < plantCap; attempt++)
         {
             var x = _rng.Next(World.Width);
             var y = _rng.Next(World.Height);
@@ -161,7 +190,7 @@ public sealed partial class SimulationEngine
         }
 
         // Natural Christmas magic occasionally condenses on ice.
-        if (magicPiles < 10 && _rng.NextDouble() < 0.06)
+        if (magicPiles < 10 * AreaScale && _rng.NextDouble() < 0.06 * AreaScale)
         {
             var x = _rng.Next(World.Width);
             var y = _rng.Next(World.Height);
@@ -274,17 +303,57 @@ public sealed partial class SimulationEngine
     private void ForgetPlace(Elf elf, Concept concept, int x, int y) =>
         elf.KnownPlaces.RemoveAll(p => p.Concept == concept && Distance(p.X, p.Y, x, y) <= 3);
 
-    private ResourcePile? PileAt(int x, int y)
+    private ResourcePile?[] _pileGrid = [];
+
+    /// <summary>Indexes piles by tile once per tick, so lookups and vision checks don't scan every pile.</summary>
+    private void RebuildPileGrid()
     {
-        foreach (var pile in World.Piles)
+        if (_pileGrid.Length != World.Width * World.Height)
         {
-            if (pile.X == x && pile.Y == y)
-            {
-                return pile;
-            }
+            _pileGrid = new ResourcePile?[World.Width * World.Height];
+        }
+        else
+        {
+            Array.Clear(_pileGrid);
         }
 
-        return null;
+        foreach (var pile in World.Piles)
+        {
+            _pileGrid[pile.Y * World.Width + pile.X] = pile;
+        }
+    }
+
+    private ResourcePile? PileAt(int x, int y)
+    {
+        if (_pileGrid.Length == 0)
+        {
+            RebuildPileGrid();
+        }
+
+        // Piles emptied during this tick stay in the grid until the next rebuild; treat them as gone.
+        var pile = _pileGrid[y * World.Width + x];
+        return pile is { Amount: > 0 } ? pile : null;
+    }
+
+    /// <summary>Visits every pile within a square radius, using the tile index.</summary>
+    private IEnumerable<ResourcePile> PilesAround(int x, int y, int radius)
+    {
+        if (_pileGrid.Length == 0)
+        {
+            RebuildPileGrid();
+        }
+
+        for (var py = Math.Max(0, y - radius); py <= Math.Min(World.Height - 1, y + radius); py++)
+        {
+            for (var px = Math.Max(0, x - radius); px <= Math.Min(World.Width - 1, x + radius); px++)
+            {
+                var pile = _pileGrid[py * World.Width + px];
+                if (pile is { Amount: > 0 })
+                {
+                    yield return pile;
+                }
+            }
+        }
     }
 
     private ResourcePile? AddPile(int x, int y, ResourceType type, int amount, bool fromSky)
@@ -322,6 +391,11 @@ public sealed partial class SimulationEngine
                             Id = NewId(), X = px, Y = py, Type = type, Amount = amount, CreatedDay = World.Day, FromSky = fromSky
                         };
                         World.Piles.Add(pile);
+                        if (_pileGrid.Length == World.Width * World.Height)
+                        {
+                            _pileGrid[py * World.Width + px] = pile;
+                        }
+
                         return pile;
                     }
                 }

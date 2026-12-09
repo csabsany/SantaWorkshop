@@ -4,13 +4,20 @@ namespace SantaWorkshop.Simulation;
 
 public static class WorldGenerator
 {
-    public static WorldState Generate(int seed, int elfCount = SimConstants.InitialElves)
+    public static WorldState Generate(int seed, SimulationSettings? settings = null)
     {
+        settings = settings?.Clone() ?? new SimulationSettings();
+        settings.Normalize();
+        SimConstants.AdultAgeDays = settings.AdultAgeDays;
+        var elfCount = settings.InitialElves;
         var rng = new Random(seed);
         var world = new WorldState
         {
             Seed = seed,
-            Tiles = new TileType[SimConstants.MapWidth * SimConstants.MapHeight]
+            Width = settings.MapSize,
+            Height = settings.MapSize,
+            Tiles = new TileType[settings.MapSize * settings.MapSize],
+            Settings = settings
         };
 
         var forestNoise = new ValueNoise(rng.Next());
@@ -45,7 +52,7 @@ public static class WorldGenerator
             }
         }
 
-        for (var river = 0; river < 2; river++)
+        for (var river = 0; river < 3; river++)
         {
             CarveRiver(world, rng);
         }
@@ -88,7 +95,7 @@ public static class WorldGenerator
                 Id = Guid.NewGuid(),
                 Name = name,
                 Age = SimConstants.AdultAgeDays + rng.Next(0, 60),
-                MaxAge = 320 + rng.Next(0, 260),
+                MaxAge = settings.MinLifespan + rng.Next(0, settings.LifespanRange + 1),
                 Hunger = rng.NextDouble() * 0.3,
                 Energy = 0.7 + rng.NextDouble() * 0.3,
                 Happiness = 0.5,
@@ -267,26 +274,28 @@ public static class WorldGenerator
             });
         }
 
-        for (var i = 0; i < 18; i++)
+        var area = world.Width * world.Height / 10000.0;
+        var reach = (int)(35 * Math.Sqrt(area));
+        for (var i = 0; i < (int)(18 * area); i++)
         {
-            var (x, y) = RandomTileOfType(world, rng, TileType.Forest, cx, cy, 35);
+            var (x, y) = RandomTileOfType(world, rng, TileType.Forest, cx, cy, reach);
             Add(AnimalKind.Lokatepe, x, y, 150);
         }
 
-        for (var herd = 0; herd < 2; herd++)
+        for (var herd = 0; herd < (int)Math.Round(2 * area); herd++)
         {
             var angle = rng.NextDouble() * Math.PI * 2;
-            var hx = Math.Clamp(cx + (int)(Math.Cos(angle) * 22), 3, world.Width - 4);
-            var hy = Math.Clamp(cy + (int)(Math.Sin(angle) * 22), 3, world.Height - 4);
+            var hx = Math.Clamp(cx + (int)(Math.Cos(angle) * (18 + rng.Next(reach / 2))), 3, world.Width - 4);
+            var hy = Math.Clamp(cy + (int)(Math.Sin(angle) * (18 + rng.Next(reach / 2))), 3, world.Height - 4);
             for (var i = 0; i < 4; i++)
             {
                 Add(AnimalKind.Vezero, hx + rng.Next(-2, 3), hy + rng.Next(-2, 3), 600);
             }
         }
 
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < (int)(5 * area); i++)
         {
-            var (x, y) = RandomTileOfType(world, rng, TileType.Snow, cx, cy, 30);
+            var (x, y) = RandomTileOfType(world, rng, TileType.Snow, cx, cy, reach);
             Add(AnimalKind.Reindeer, x, y, 400);
         }
     }

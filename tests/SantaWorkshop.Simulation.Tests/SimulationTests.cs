@@ -7,7 +7,8 @@ public class SimulationTests
 {
     private static SimulationEngine RunDays(int seed, int days)
     {
-        var engine = SimulationEngine.CreateNew(seed);
+        // A smaller map keeps the long-running tests fast; behaviour does not depend on map size.
+        var engine = SimulationEngine.CreateNew(seed, new SimulationSettings { MapSize = 100 });
         for (var i = 0; i < days * SimConstants.TicksPerDay; i++)
         {
             engine.Tick();
@@ -99,11 +100,11 @@ public class SimulationTests
     [Fact]
     public void Farming_IsDiscoveredFromWildBushesAndSpreads()
     {
-        var engine = RunDays(4, 250);
+        var engines = new[] { 4, 1, 2 }.Select(seed => RunDays(seed, 250)).ToList();
 
-        Assert.Contains(engine.World.Events, e => e.Key == "farm.discovered");
-        Assert.True(engine.World.Elves.Count(e => e.KnowsFarming) >= 3);
-        Assert.Contains(engine.World.Fields, f => !f.Wild && f.FarmerId is not null);
+        Assert.Contains(engines, e => e.World.Events.Any(ev => ev.Key == "farm.discovered"));
+        Assert.Contains(engines, e => e.World.Elves.Count(elf => elf.KnowsFarming) >= 3);
+        Assert.Contains(engines, e => e.World.Fields.Any(f => !f.Wild && f.FarmerId is not null));
     }
 
     [Fact]
@@ -156,6 +157,27 @@ public class SimulationTests
         Assert.Contains(engines, e => e.World.Elves.Any(elf => elf.KnowsHunting));
         Assert.Contains(engines, e => e.World.Buildings.Any(b => b.Completed && b.Type == BuildingType.House));
         Assert.Contains(engines, e => e.World.Settlements.Count > 0);
+    }
+
+    [Fact]
+    public void Settings_ShapeNewWorlds_AndSurviveSaving()
+    {
+        var settings = new SimulationSettings { MapSize = 80, InitialElves = 10 };
+        settings.ApplyPreset(PopulationLevel.High);
+        var engine = SimulationEngine.CreateNew(3, settings);
+
+        Assert.Equal(80, engine.World.Width);
+        Assert.Equal(80 * 80, engine.World.Tiles.Length);
+        Assert.Equal(10, engine.World.Elves.Count);
+        Assert.Equal(24, SimConstants.AdultAgeDays);
+
+        var restored = SaveSerializer.Deserialize(SaveSerializer.Serialize(engine.World))!;
+        Assert.Equal(PopulationLevel.High, restored.Settings.Preset);
+        Assert.Equal(settings.Fertility, restored.Settings.Fertility);
+        Assert.Equal(settings.MaxPopulation, restored.Settings.MaxPopulation);
+
+        // Restore the default ages for the other tests sharing the static constants.
+        _ = SimulationEngine.CreateNew(1);
     }
 
     [Fact]

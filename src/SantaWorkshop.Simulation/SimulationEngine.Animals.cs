@@ -91,14 +91,23 @@ public sealed partial class SimulationEngine
         return null;
     }
 
+    private readonly List<Animal> _wolves = [];
+
     private Animal? NearestAnimal(int x, int y, AnimalKind kind, int range, Func<Animal, bool>? predicate = null)
     {
+        // Wolves are rare and asked about constantly, so they come from a per-tick cache.
+        var candidates = kind == AnimalKind.Wolf ? _wolves : World.Animals;
         Animal? best = null;
         var bestDistance = range + 1;
-        foreach (var animal in World.Animals)
+        foreach (var animal in candidates)
         {
+            if (animal.Kind != kind)
+            {
+                continue;
+            }
+
             var distance = Distance(x, y, animal.X, animal.Y);
-            if (animal.Kind == kind && distance < bestDistance && (predicate is null || predicate(animal)))
+            if (distance < bestDistance && (predicate is null || predicate(animal)))
             {
                 bestDistance = distance;
                 best = animal;
@@ -108,8 +117,21 @@ public sealed partial class SimulationEngine
         return best;
     }
 
+    private void RefreshWolves()
+    {
+        _wolves.Clear();
+        foreach (var animal in World.Animals)
+        {
+            if (animal.Kind == AnimalKind.Wolf)
+            {
+                _wolves.Add(animal);
+            }
+        }
+    }
+
     private void UpdateAnimals()
     {
+        RefreshWolves();
         foreach (var animal in World.Animals.ToArray())
         {
             switch (animal.Kind)
@@ -545,7 +567,7 @@ public sealed partial class SimulationEngine
             }
         }
 
-        if (reindeer.Count >= 2 && reindeer.Count < MaxReindeer)
+        if (reindeer.Count >= 2 && reindeer.Count < MaxReindeer * AreaScale)
         {
             foreach (var parent in reindeer)
             {
@@ -564,8 +586,8 @@ public sealed partial class SimulationEngine
             }
         }
 
-        BreedWild(AnimalKind.Lokatepe, 0.05, 70);
-        BreedWild(AnimalKind.Vezero, 0.012, 25);
+        BreedWild(AnimalKind.Lokatepe, 0.05, (int)(70 * AreaScale));
+        BreedWild(AnimalKind.Vezero, 0.012, (int)(25 * AreaScale));
         Migrate(AnimalKind.Lokatepe, 6, 4);
         Migrate(AnimalKind.Vezero, 3, 3);
         Migrate(AnimalKind.Reindeer, 2, 3);

@@ -36,6 +36,17 @@ dotnet test   # simulation tests: long runs, language emergence, save/load, loca
 Elf names in the chronicle, in pop-ups and in the dialogue log are links: clicking one selects the elf and the map
 jumps to it and follows it.
 
+### Settings (⚙)
+
+The **Settings** page (toolbar) adjusts the rules of the world while it runs; changes are saved with the world and
+noted in the chronicle. Presets **scarce / normal / abundant** set everything at once, and sliders fine-tune:
+
+* **Children:** pause between children (default 20 days), required affection (+35), chance of twins (8%), fertility.
+* **Food:** amount of wild food, harvest of planted fields, days for a bush to ripen.
+* **Life:** age of adulthood (28 days), lifespan (420–700 days), population limit (300).
+* **New world:** map size (default 150×150) and number of starting elves (20). These apply when a new world is
+  started, either with the **New world** button or **Start a new world with these** on the settings page.
+
 **Pop-ups (🔔):** when something happens that was *not* scripted but emerged from the elves' behaviour (a word becoming
 common, a tradition, a leader, the first specialist, the first act of charity or crime, a large family…), a pop-up
 explains why it arose on its own. Such events are marked with ✨ in the chronicle as well.

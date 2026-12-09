@@ -93,7 +93,7 @@ public sealed partial class SimulationEngine
 
     private void Perceive(Elf elf)
     {
-        foreach (var pile in World.Piles)
+        foreach (var pile in PilesAround(elf.X, elf.Y, SimConstants.VisionRadius))
         {
             if (Distance(elf.X, elf.Y, pile.X, pile.Y) > SimConstants.VisionRadius)
             {

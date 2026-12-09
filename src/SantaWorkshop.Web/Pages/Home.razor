@@ -36,6 +36,7 @@
             <button class="@(_toastsEnabled ? "active-soft" : "")" @onclick="ToggleToasts" title="@Ui.T("toastsTitle")">
                 @(_toastsEnabled ? "🔔" : "🔕") @Ui.T("toasts")
             </button>
+            <button @onclick="() => _showSettings = true" title="@Ui.T("settings.title")">⚙ @Ui.T("settings.title")</button>
             <button class="@(_soundEnabled ? "active-soft" : "")" @onclick="ToggleSoundAsync" title="@Ui.T("soundTitle")">
                 @(_soundEnabled ? "🔊" : "🔈") @Ui.T("sound")
             </button>
@@ -130,4 +131,9 @@
             }
         </aside>
     </main>
+
+    @if (_showSettings && _engine is not null)
+    {
+        <SettingsPage Engine="_engine" OnClose="CloseSettingsAsync" OnNewWorld="StartNewWorldAsync" />
+    }
 </div>

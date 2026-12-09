@@ -287,6 +287,68 @@ button.active-soft {
     text-decoration: underline dotted;
 }
 
+.settings-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 10, 20, 0.65);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 40px 16px;
+    z-index: 500;
+    overflow-y: auto;
+}
+
+.settings-page {
+    background: var(--panel);
+    border: 1px solid #2c4568;
+    border-radius: 10px;
+    padding: 18px 22px;
+    width: min(720px, 100%);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+
+.settings-header {
+    display: flex;
+    align-items: center;
+}
+
+.settings-header .close {
+    margin-left: auto;
+}
+
+.preset-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.setting {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2px;
+    margin: 8px 0;
+}
+
+.setting label strong {
+    color: var(--gold);
+    margin-left: 6px;
+}
+
+.setting input[type=range] {
+    width: 100%;
+    accent-color: var(--gold);
+}
+
+.settings-footer {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 18px;
+    border-top: 1px solid #2c4568;
+    padding-top: 12px;
+}
+
 .map canvas.drop {
     cursor: crosshair;
 }

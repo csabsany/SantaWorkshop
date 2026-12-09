@@ -66,7 +66,7 @@ public sealed partial class SimulationEngine
             }
 
             var farmerSkill = field.FarmerId is { } id ? World.FindElf(id)?.Skill(Activity.Farming) ?? 0 : 0;
-            var days = field.Wild ? 8 : 6 - 2 * farmerSkill;
+            var days = field.Wild ? 8 : Math.Max(1.5, World.Settings.FarmGrowthDays - 2 * farmerSkill);
             field.Growth = Math.Min(1, field.Growth + 1 / days);
         }
     }
@@ -90,7 +90,7 @@ public sealed partial class SimulationEngine
 
     private void Harvest(Elf elf, Field field)
     {
-        var yield = field.Wild ? 2 : 3 + (int)Math.Round(elf.Skill(Activity.Farming) * 3);
+        var yield = field.Wild ? 2 : Math.Max(1, (int)Math.Round((4 + elf.Skill(Activity.Farming) * 4) * World.Settings.FarmYield));
         elf.AddItem(ResourceType.Berry, yield);
         field.Growth = 0;
         field.LastTendedDay = World.Day;
@@ -158,7 +158,7 @@ public sealed partial class SimulationEngine
             return 0.45 + skill * 0.4;
         }
 
-        if (elf.Count(ResourceType.Berry) > 0 && FieldsNear(elf, 20) < 3 + skill * 8)
+        if (elf.Count(ResourceType.Berry) > 0 && FieldsNear(elf, 20) < 4 + skill * 10)
         {
             return 0.2 + skill * 0.6 + Math.Min(0.3, elf.Memory.Count(MemoryTypes.Starving) * 0.1);
         }

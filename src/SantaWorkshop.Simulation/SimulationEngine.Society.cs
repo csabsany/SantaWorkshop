@@ -264,7 +264,7 @@ public sealed partial class SimulationEngine
 
     private void TryReproduce(Elf a, Elf b)
     {
-        if (World.Elves.Count >= SimConstants.MaxPopulation)
+        if (World.Elves.Count >= MaxPopulation)
         {
             return;
         }
@@ -273,9 +273,9 @@ public sealed partial class SimulationEngine
                              && e.Age <= e.MaxAge * 0.8
                              && e.Hunger < 0.55
                              && e.Happiness > 0.42
-                             && World.Day - e.LastReproductionDay >= 30;
+                             && World.Day - e.LastReproductionDay >= World.Settings.ReproductionCooldownDays;
 
-        if (!Ready(a) || !Ready(b) || a.Relationships.Get(b.Id) < 45 || b.Relationships.Get(a.Id) < 45)
+        if (!Ready(a) || !Ready(b) || a.Relationships.Get(b.Id) < World.Settings.PairingThreshold || b.Relationships.Get(a.Id) < World.Settings.PairingThreshold)
         {
             return;
         }
@@ -286,7 +286,7 @@ public sealed partial class SimulationEngine
             return;
         }
 
-        var probability = 0.18 * (a.Personality.Sociability + b.Personality.Sociability) / 2 + 0.05;
+        var probability = (0.18 * (a.Personality.Sociability + b.Personality.Sociability) / 2 + 0.05) * FertilityFactor;
         if (World.Elves.Count < 15)
         {
             // A dwindling group: every child matters more.
@@ -303,13 +303,23 @@ public sealed partial class SimulationEngine
             return;
         }
 
+        var first = BirthChild(a, b);
+        if (Chance(World.Settings.TwinChance) && World.Elves.Count < MaxPopulation)
+        {
+            var twin = BirthChild(a, b);
+            Log(EventCategory.Birth, EventImportance.Normal, "birth.twins", first.Name, twin.Name, a.Name, b.Name);
+        }
+    }
+
+    private Elf BirthChild(Elf a, Elf b)
+    {
         var takenNames = World.Elves.Select(e => e.Name).ToHashSet();
         var child = new Elf
         {
             Id = NewId(),
             Name = NameGenerator.ForChild(_rng, a.Name, b.Name, takenNames),
             Age = 0,
-            MaxAge = 320 + _rng.Next(0, 260),
+            MaxAge = World.Settings.MinLifespan + _rng.Next(0, World.Settings.LifespanRange + 1),
             Hunger = 0.2,
             Energy = 1,
             Happiness = 0.7,
@@ -387,6 +397,8 @@ public sealed partial class SimulationEngine
         {
             Log(EventCategory.Birth, EventImportance.Normal, "birth.family", child.Name, family.Name, a.Name, b.Name);
         }
+
+        return child;
     }
 
     private static double MixHue(double a, double b)

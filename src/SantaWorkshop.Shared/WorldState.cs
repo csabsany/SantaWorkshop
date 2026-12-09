@@ -2,13 +2,14 @@ namespace SantaWorkshop.Shared;
 
 public static class SimConstants
 {
-    public const int MapWidth = 100;
-    public const int MapHeight = 100;
+    public const int MapWidth = 150;
+    public const int MapHeight = 150;
     public const int InitialElves = 20;
     public const int TicksPerDay = 24;
-    public const int ToddlerAgeDays = 12;
-    public const int AdultAgeDays = 36;
-    public const int MaxPopulation = 220;
+    // Ages are set from the active world's settings by the simulation engine.
+    public static int AdultAgeDays { get; set; } = 28;
+
+    public static int ToddlerAgeDays => Math.Max(4, AdultAgeDays * 10 / 28);
     public const int MaxEvents = 1500;
     public const int VisionRadius = 6;
     public static readonly DateTime Epoch = new(1, 12, 1);
@@ -29,6 +30,8 @@ public class WorldState
     public TileType[] Tiles { get; set; } = [];
 
     public long Tick { get; set; }
+
+    public SimulationSettings Settings { get; set; } = new();
 
     public List<Elf> Elves { get; set; } = [];
 

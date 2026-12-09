@@ -618,7 +618,7 @@ public sealed partial class SimulationEngine
     {
         ResourcePile? best = null;
         var bestDistance = SimConstants.VisionRadius + 1;
-        foreach (var pile in World.Piles)
+        foreach (var pile in PilesAround(elf.X, elf.Y, SimConstants.VisionRadius))
         {
             var distance = Distance(elf.X, elf.Y, pile.X, pile.Y);
             if (distance < bestDistance && predicate(pile))

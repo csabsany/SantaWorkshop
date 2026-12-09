@@ -1,0 +1,146 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+<div class="settings-backdrop" @onclick="CloseAsync">
+    <div class="settings-page" @onclick:stopPropagation="true">
+        <div class="settings-header">
+            <h2>⚙ @Ui.T("settings.title")</h2>
+            <button class="close" @onclick="CloseAsync" title="@Ui.T("settings.close")">✕</button>
+        </div>
+        <p class="muted small">@Ui.T("settings.intro")</p>
+
+        <h3>@Ui.T("settings.preset")</h3>
+        <div class="preset-row">
+            @foreach (var level in new[] { PopulationLevel.Low, PopulationLevel.Normal, PopulationLevel.High })
+            {
+                <button class="@(S.Preset == level ? "active" : "")" @onclick="() => ApplyPreset(level)">
+                    @Texts.Term(Ui.Lang, $"pop.{level}")
+                </button>
+            }
+            @if (S.Preset == PopulationLevel.Custom)
+            {
+                <span class="chip">@Texts.Term(Ui.Lang, "pop.Custom")</span>
+            }
+        </div>
+
+        <h3>@Ui.T("settings.reproduction")</h3>
+        <div class="setting">
+            <label>@Ui.T("settings.cooldown") <strong>@S.ReproductionCooldownDays @Ui.T("settings.days")</strong></label>
+            <input type="range" min="5" max="90" step="1" @bind-value="S.ReproductionCooldownDays" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.cooldown.help")</span>
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.pairing") <strong>+@S.PairingThreshold</strong></label>
+            <input type="range" min="0" max="95" step="1" @bind-value="S.PairingThreshold" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.pairing.help")</span>
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.twins") <strong>@Format.Percent(S.TwinChance)</strong></label>
+            <input type="range" min="0" max="0.5" step="0.01" @bind-value="S.TwinChance" @bind-value:event="oninput" @bind-value:after="Changed" />
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.fertility") <strong>×@S.Fertility.ToString("0.0")</strong></label>
+            <input type="range" min="0.1" max="5" step="0.1" @bind-value="S.Fertility" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.fertility.help")</span>
+        </div>
+
+        <h3>@Ui.T("settings.food")</h3>
+        <div class="setting">
+            <label>@Ui.T("settings.wildFood") <strong>×@S.WildFood.ToString("0.0")</strong></label>
+            <input type="range" min="0.1" max="5" step="0.1" @bind-value="S.WildFood" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.wildFood.help")</span>
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.farmYield") <strong>×@S.FarmYield.ToString("0.0")</strong></label>
+            <input type="range" min="0.1" max="5" step="0.1" @bind-value="S.FarmYield" @bind-value:event="oninput" @bind-value:after="Changed" />
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.farmGrowth") <strong>@S.FarmGrowthDays @Ui.T("settings.days")</strong></label>
+            <input type="range" min="2" max="15" step="1" @bind-value="S.FarmGrowthDays" @bind-value:event="oninput" @bind-value:after="Changed" />
+        </div>
+
+        <h3>@Ui.T("settings.life")</h3>
+        <div class="setting">
+            <label>@Ui.T("settings.adult") <strong>@S.AdultAgeDays @Ui.T("settings.days")</strong></label>
+            <input type="range" min="10" max="80" step="1" @bind-value="S.AdultAgeDays" @bind-value:event="oninput" @bind-value:after="Changed" />
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.lifespan") <strong>@S.MinLifespan – @(S.MinLifespan + S.LifespanRange) @Ui.T("settings.days")</strong></label>
+            <input type="range" min="100" max="2000" step="10" @bind-value="S.MinLifespan" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <input type="range" min="0" max="1000" step="10" @bind-value="S.LifespanRange" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.lifespan.help")</span>
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.maxPopulation") <strong>@S.MaxPopulation</strong></label>
+            <input type="range" min="20" max="800" step="10" @bind-value="S.MaxPopulation" @bind-value:event="oninput" @bind-value:after="Changed" />
+            <span class="muted small">@Ui.T("settings.maxPopulation.help")</span>
+        </div>
+
+        <h3>@Ui.T("settings.newWorld")</h3>
+        <p class="muted small">@Ui.T("settings.newWorld.help")</p>
+        <div class="setting">
+            <label>@Ui.T("settings.mapSize") <strong>@S.MapSize × @S.MapSize</strong></label>
+            <input type="range" min="60" max="220" step="10" @bind-value="S.MapSize" @bind-value:event="oninput" @bind-value:after="NewWorldChanged" />
+        </div>
+        <div class="setting">
+            <label>@Ui.T("settings.initialElves") <strong>@S.InitialElves</strong></label>
+            <input type="range" min="2" max="80" step="1" @bind-value="S.InitialElves" @bind-value:event="oninput" @bind-value:after="NewWorldChanged" />
+        </div>
+
+        <div class="settings-footer">
+            <button @onclick="ResetDefaults">↺ @Ui.T("settings.defaults")</button>
+            <button class="danger" @onclick="StartNewWorldAsync">🌍 @Ui.T("settings.startNewWorld")</button>
+            <button class="active" @onclick="CloseAsync">✔ @Ui.T("settings.done")</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool _rulesChanged;
+
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public EventCallback<SimulationSettings> OnNewWorld { get; set; }
+
+    private SimulationSettings S => Engine.Settings;
+
+    private void Changed()
+    {
+        S.Preset = PopulationLevel.Custom;
+        _rulesChanged = true;
+        Engine.ApplySettings(announce: false);
+    }
+
+    private void NewWorldChanged() => S.Normalize();
+
+    private void ApplyPreset(PopulationLevel level)
+    {
+        S.ApplyPreset(level);
+        _rulesChanged = true;
+        Engine.ApplySettings(announce: false);
+    }
+
+    private void ResetDefaults()
+    {
+        ApplyPreset(PopulationLevel.Normal);
+        S.MapSize = 150;
+        S.InitialElves = 20;
+    }
+
+    private async Task CloseAsync()
+    {
+        if (_rulesChanged)
+        {
+            Engine.ApplySettings(announce: true);
+        }
+
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task StartNewWorldAsync() => await OnNewWorld.InvokeAsync(S.Clone());
+}

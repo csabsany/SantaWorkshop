@@ -70,6 +70,7 @@ public partial class Home
     private bool _follow;
     private bool _toastsEnabled = true;
     private bool _soundEnabled;
+    private bool _showSettings;
     private long _lastVoiceTick;
     private int _nextToastId;
 
@@ -605,7 +606,19 @@ public partial class Home
         }
 
         _confirmNew = false;
-        SetEngine(SimulationEngine.CreateNew(Random.Shared.Next()));
+        await StartNewWorldAsync(_engine!.Settings.Clone());
+    }
+
+    private async Task CloseSettingsAsync()
+    {
+        _showSettings = false;
+        await SaveAsync(silent: true);
+    }
+
+    private async Task StartNewWorldAsync(SimulationSettings settings)
+    {
+        _showSettings = false;
+        SetEngine(SimulationEngine.CreateNew(Random.Shared.Next(), settings));
         if (_module is not null)
         {
             await _module.InvokeVoidAsync("setFollow", false);

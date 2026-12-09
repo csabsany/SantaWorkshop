@@ -103,6 +103,14 @@ public enum AnimalKind
     Vezero
 }
 
+public enum PopulationLevel
+{
+    Low,
+    Normal,
+    High,
+    Custom
+}
+
 public enum SettlementKind
 {
     Village,
