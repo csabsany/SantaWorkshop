@@ -245,7 +245,9 @@ export function setSound(on, lang) {
     }
     const pick = () => {
         const voices = speechSynthesis.getVoices();
-        sound.voice = voices.find(v => v.lang === lang) ?? voices.find(v => v.lang.startsWith(lang.slice(0, 2))) ?? null;
+        const matching = voices.filter(v => v.lang === lang || v.lang.startsWith(lang.slice(0, 2)));
+        // Female voices sound thinner and more elf-like; prefer them when the browser has one.
+        sound.voice = matching.find(v => /noemi|female|zira|aria|jenny|hedda|katja/i.test(v.name)) ?? matching[0] ?? null;
     };
     pick();
     speechSynthesis.onvoiceschanged = pick;

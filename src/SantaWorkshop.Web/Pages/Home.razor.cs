@@ -317,8 +317,8 @@ public partial class Home
             {
                 voiceWords.Add(elf.Utterance);
                 voiceData.Add(i);
-                voiceData.Add(Math.Min(2, 0.9 + elf.Hue / 360 * 0.7 + (elf.IsChild ? 0.35 : 0)));
-                voiceData.Add(0.9 + elf.Personality.Sociability * 0.5);
+                voiceData.Add(Math.Min(2, 1.55 + elf.Hue / 360 * 0.3 + (elf.IsChild ? 0.15 : 0)));
+                voiceData.Add(1.1 + elf.Personality.Sociability * 0.4);
             }
             names[i] = elf.Name;
             _lastPositions[elf.Id] = (elf.X, elf.Y);
