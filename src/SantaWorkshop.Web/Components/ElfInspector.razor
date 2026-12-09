@@ -1,0 +1,188 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+<div class="inspector">
+    <div class="inspector-header">
+        <span class="hat big" style="@Format.Hat(Elf)"></span>
+        <div>
+            <h2>@Elf.Name</h2>
+            <div class="muted">
+                @Ui.T("elf.generation", Elf.Generation + 1) · @Ui.T("elf.age", Elf.Age)@(Elf.IsChild ? Ui.T("elf.child") : "")
+                @if (Engine.FamilyName(Elf.FamilyId) is { } family)
+                {
+                    <text> · @Ui.T("elf.family", family)</text>
+                }
+                @if (Elf.Role is not null)
+                {
+                    <text> · @Ui.Role(Elf.Role)</text>
+                }
+            </div>
+        </div>
+        <button class="close" @onclick="() => OnClose.InvokeAsync()" title="@Ui.T("elf.close")">✕</button>
+    </div>
+
+    <p class="doing">@Format.Activity(Engine, Elf)
+        @if (Elf.Utterance is not null && Engine.World.Tick - Elf.UtteranceTick < 6)
+        {
+            <span class="said"> — @Ui.T("elf.says", Elf.Utterance)</span>
+        }
+    </p>
+
+    <div class="kin">
+        @Kin(Ui.T("elf.partner"), Elf.PartnerId)
+        @Kin(Ui.T("elf.parent"), Elf.ParentA)
+        @Kin(Ui.T("elf.parent"), Elf.ParentB)
+        @{
+            var children = Engine.World.Elves.Where(e => e.ParentA == Elf.Id || e.ParentB == Elf.Id).ToList();
+        }
+        @if (children.Count > 0)
+        {
+            <span>@Ui.T("elf.children")
+                @for (var i = 0; i < children.Count; i++)
+                {
+                    var child = children[i];
+                    <a @onclick="() => OnSelectElf.InvokeAsync(child.Id)">@child.Name</a>@(i < children.Count - 1 ? ", " : "")
+                }
+            </span>
+        }
+    </div>
+
+    <h3>@Ui.T("elf.conversations")</h3>
+    <div class="mini-dialogues">
+        @foreach (var line in RecentConversations())
+        {
+            <div class="@(line.Understood ? "ok" : "miss")">
+                <span class="muted">@Format.Time(line.Tick)</span>
+                @line.SpeakerName → @line.ListenerName:
+                <span class="word">„@line.Word”</span>
+                <span class="muted">(@Ui.Concept(line.Concept))</span>
+                @(line.Understood ? "✔" : "✖")
+            </div>
+        }
+    </div>
+
+    <h3>@Ui.T("elf.needs")</h3>
+    @Bar(Ui.T("elf.fullness"), 1 - Elf.Hunger, "food")
+    @Bar(Ui.T("elf.energy"), Elf.Energy, "energy")
+    @Bar(Ui.T("elf.happiness"), Elf.Happiness, "happy")
+    @Bar(Ui.T("elf.health"), Elf.Health, "health")
+
+    <h3>@Ui.T("elf.personality")</h3>
+    @Bar(Ui.T("elf.curiosity"), Elf.Personality.Curiosity, "trait")
+    @Bar(Ui.T("elf.generosity"), Elf.Personality.Generosity, "trait")
+    @Bar(Ui.T("elf.courage"), Elf.Personality.Courage, "trait")
+    @Bar(Ui.T("elf.sociability"), Elf.Personality.Sociability, "trait")
+    @Bar(Ui.T("elf.intelligence"), Elf.Personality.Intelligence, "trait")
+
+    @if (Elf.Inventory.Any(i => i.Value > 0) || Elf.HasTool)
+    {
+        <h3>@Ui.T("elf.carrying")</h3>
+        <p>
+            @if (Elf.HasTool)
+            {
+                <span class="chip">🔧 @Ui.Resource(ResourceType.Tool)</span>
+            }
+            @foreach (var (type, count) in Elf.Inventory.Where(i => i.Value > 0))
+            {
+                <span class="chip">@count × @Ui.Resource(type)</span>
+            }
+        </p>
+    }
+
+    <h3>@Ui.T("elf.vocabulary", Elf.Vocabulary.FluentCount)</h3>
+    <div class="vocab">
+        @foreach (var word in Elf.Vocabulary.Words.OrderByDescending(w => w.Confidence).Take(16))
+        {
+            <div class="vocab-row" title="@Ui.T("confidence", Format.Percent(word.Confidence))">
+                <span class="word">„@word.Word”</span>
+                <span class="muted">@Ui.Concept(word.Concept)</span>
+                <div class="bar"><div style="width:@Format.Percent(word.Confidence)"></div></div>
+            </div>
+        }
+        @if (Elf.Vocabulary.Words.Count == 0)
+        {
+            <p class="muted">@Ui.T("elf.noWords")</p>
+        }
+    </div>
+
+    <h3>@Ui.T("elf.relationships")</h3>
+    <div class="relations">
+        @foreach (var (id, value) in Elf.Relationships.Opinions.OrderByDescending(r => Math.Abs(r.Value)).Take(8))
+        {
+            var other = Engine.World.FindElf(id);
+            if (other is null)
+            {
+                continue;
+            }
+
+            <div class="relation @(value >= 0 ? "positive" : "negative")">
+                <a @onclick="() => OnSelectElf.InvokeAsync(id)">@other.Name</a>
+                <span>@(value >= 0 ? "+" : "")@Math.Round(value)</span>
+                <span class="muted">@Ui.Relationship(value)</span>
+            </div>
+        }
+    </div>
+
+    <h3>@Ui.T("elf.memories")</h3>
+    <ul class="memories">
+        @foreach (var memory in Elf.Memory.Recent(14))
+        {
+            <li class="@Format.Emotion(memory.EmotionalValue)">
+                <span class="muted">@Format.Time(memory)</span> @Ui.Memory(memory)
+            </li>
+        }
+    </ul>
+
+    @if (Elf.KnownPlaces.Count > 0)
+    {
+        <h3>@Ui.T("elf.places")</h3>
+        <p>
+            @foreach (var group in Elf.KnownPlaces.GroupBy(p => p.Concept))
+            {
+                <span class="chip">@Ui.ConceptIcon(group.Key) @group.Count() × @Ui.Concept(group.Key)</span>
+            }
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Elf Elf { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<Guid> OnSelectElf { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private IEnumerable<Conversation> RecentConversations()
+    {
+        var list = Engine.Conversations;
+        var count = 0;
+        for (var i = list.Count - 1; i >= 0 && count < 6; i--)
+        {
+            if (list[i].SpeakerId == Elf.Id || list[i].ListenerId == Elf.Id)
+            {
+                count++;
+                yield return list[i];
+            }
+        }
+    }
+
+    private RenderFragment Bar(string label, double value, string kind) =>
+        @<div class="meter">
+            <span>@label</span>
+            <div class="bar @kind"><div style="width:@Format.Percent(Math.Clamp(value, 0, 1))"></div></div>
+        </div>;
+
+    private RenderFragment Kin(string label, Guid? id) => __builder =>
+    {
+        if (id is { } value && Engine.World.FindElf(value) is { } kin)
+        {
+            <span>@label: <a @onclick="() => OnSelectElf.InvokeAsync(value)">@kin.Name</a></span>
+        }
+    };
+}

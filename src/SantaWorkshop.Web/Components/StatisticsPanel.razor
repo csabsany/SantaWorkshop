@@ -1,0 +1,35 @@
+@using SantaWorkshop.Simulation
+
+<div class="stats">
+    <div class="stat"><span>@Ui.T("stat.population")</span><strong>@Stats?.Population</strong></div>
+    <div class="stat"><span>@Ui.T("stat.happiness")</span><strong>@Format.Percent(Stats?.AverageHappiness ?? 0)</strong></div>
+    <div class="stat"><span>@Ui.T("stat.hunger")</span><strong>@Format.Percent(Stats?.AverageHunger ?? 0)</strong></div>
+    <div class="stat"><span>@Ui.T("stat.words")</span><strong>@Stats?.KnownWords</strong></div>
+    <div class="stat"><span>@Ui.T("stat.families")</span><strong>@Stats?.Families</strong></div>
+    <div class="stat"><span>@Ui.T("stat.buildings")</span><strong>@Stats?.Buildings</strong></div>
+    <div class="stat"><span>@Ui.T("stat.day")</span><strong>@Stats?.Day</strong></div>
+    <div class="stat"><span>@Ui.T("stat.generations")</span><strong>@Stats?.Generations</strong></div>
+    <div class="stat"><span>@Ui.T("stat.bornDied")</span><strong>@Stats?.TotalBorn / @Stats?.TotalDied</strong></div>
+</div>
+
+<div class="society">
+    @if (Engine.World.AdmiredElfId is { } leaderId && Engine.World.FindElf(leaderId) is { } leader)
+    {
+        <span>@Ui.T("admired") <a @onclick="() => OnSelectElf.InvokeAsync(leader.Id)">@leader.Name</a></span>
+    }
+    @foreach (var tradition in Engine.World.Traditions.Where(t => t.Active))
+    {
+        <span>@Ui.T("tradition", Ui.Tradition(tradition), tradition.StartedDay)</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+
+    [Parameter]
+    public WorldStatistics? Stats { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnSelectElf { get; set; }
+}

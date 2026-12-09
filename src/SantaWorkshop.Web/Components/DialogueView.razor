@@ -1,0 +1,74 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+<p class="muted small">@Ui.T("dialogue.intro")</p>
+<label class="check">
+    <input type="checkbox" @bind="_onlySelected" disabled="@(SelectedElfId is null)" />
+    @Ui.T("dialogue.onlySelected")
+</label>
+
+<div class="dialogues">
+    @{
+        var any = false;
+    }
+    @foreach (var line in Visible())
+    {
+        any = true;
+        <div class="dialogue @(line.Understood ? "ok" : "miss")">
+            <div class="dialogue-head">
+                <span class="muted">@Format.Time(line.Tick)</span>
+                <a @onclick="() => OnSelectElf.InvokeAsync(line.SpeakerId)">@line.SpeakerName</a>
+                <span>→</span>
+                <a @onclick="() => OnSelectElf.InvokeAsync(line.ListenerId)">@line.ListenerName</a>
+            </div>
+            <div class="dialogue-body">
+                <span class="word big">„@line.Word!”</span>
+                <span class="muted">@Ui.T("dialogue.means"): @Ui.ConceptIcon(line.Concept) @Ui.Concept(line.Concept)</span>
+                @if (line.Invented)
+                {
+                    <span class="chip new">@Ui.T("dialogue.newWord")</span>
+                }
+                <span class="verdict">@(line.Understood ? "✔ " + Ui.T("dialogue.understood") : "✖ " + Ui.T("dialogue.confused"))</span>
+                @if (line.SharedPlace)
+                {
+                    <span class="muted">(@Ui.T("dialogue.place"))</span>
+                }
+            </div>
+        </div>
+    }
+    @if (!any)
+    {
+        <p class="muted">@Ui.T("dialogue.empty")</p>
+    }
+</div>
+
+@code {
+    private bool _onlySelected = true;
+
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+
+    [Parameter]
+    public Guid? SelectedElfId { get; set; }
+
+    [Parameter]
+    public EventCallback<Guid> OnSelectElf { get; set; }
+
+    private IEnumerable<Conversation> Visible()
+    {
+        var filter = _onlySelected ? SelectedElfId : null;
+        var list = Engine.Conversations;
+        var count = 0;
+        for (var i = list.Count - 1; i >= 0 && count < 120; i--)
+        {
+            var line = list[i];
+            if (filter is { } id && line.SpeakerId != id && line.ListenerId != id)
+            {
+                continue;
+            }
+
+            count++;
+            yield return line;
+        }
+    }
+}

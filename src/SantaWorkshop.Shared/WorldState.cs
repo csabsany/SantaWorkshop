@@ -1,0 +1,85 @@
+namespace SantaWorkshop.Shared;
+
+public static class SimConstants
+{
+    public const int MapWidth = 100;
+    public const int MapHeight = 100;
+    public const int InitialElves = 20;
+    public const int TicksPerDay = 24;
+    public const int ToddlerAgeDays = 12;
+    public const int AdultAgeDays = 36;
+    public const int MaxPopulation = 220;
+    public const int MaxEvents = 1500;
+    public const int VisionRadius = 6;
+    public static readonly DateTime Epoch = new(1, 12, 1);
+
+    public static readonly string[] Syllables = ["ba", "bo", "ka", "ki", "la", "mi", "ra", "zu"];
+}
+
+public class WorldState
+{
+    public int Version { get; set; } = 1;
+
+    public int Seed { get; set; }
+
+    public int Width { get; set; } = SimConstants.MapWidth;
+
+    public int Height { get; set; } = SimConstants.MapHeight;
+
+    public TileType[] Tiles { get; set; } = [];
+
+    public long Tick { get; set; }
+
+    public List<Elf> Elves { get; set; } = [];
+
+    public List<ResourcePile> Piles { get; set; } = [];
+
+    public List<Building> Buildings { get; set; } = [];
+
+    public List<WorldEvent> Events { get; set; } = [];
+
+    public List<StatsSample> History { get; set; } = [];
+
+    public List<WordOrigin> WordOrigins { get; set; } = [];
+
+    public List<LexiconEra> Lexicon { get; set; } = [];
+
+    public List<Family> Families { get; set; } = [];
+
+    public List<Tradition> Traditions { get; set; } = [];
+
+    public List<GatheringRecord> Gatherings { get; set; } = [];
+
+    public List<string> Milestones { get; set; } = [];
+
+    public int TotalBorn { get; set; }
+
+    public int TotalDied { get; set; }
+
+    public Guid? AdmiredElfId { get; set; }
+
+    public int Day => (int)(Tick / SimConstants.TicksPerDay);
+
+    public int Hour => (int)(Tick % SimConstants.TicksPerDay);
+
+    public DateTime Now => SimConstants.Epoch.AddHours(Tick);
+
+    public TileType TileAt(int x, int y) => Tiles[y * Width + x];
+
+    public void SetTile(int x, int y, TileType type) => Tiles[y * Width + x] = type;
+
+    public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < Width && y < Height;
+
+    public Elf? FindElf(Guid id)
+    {
+        foreach (var elf in Elves)
+        {
+            if (elf.Id == id)
+            {
+                return elf;
+            }
+        }
+
+        return null;
+    }
+}

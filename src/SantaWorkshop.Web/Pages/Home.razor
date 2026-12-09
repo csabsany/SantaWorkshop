@@ -1,0 +1,130 @@
+@page "/"
+@implements IAsyncDisposable
+
+<PageTitle>@Ui.T("title")</PageTitle>
+
+<div class="workshop">
+    <header class="toolbar">
+        <div class="brand">🎅 @Ui.T("title")</div>
+
+        <div class="group">
+            <span class="clock">@(_engine is null ? "" : Ui.T("clock", _engine.World.Day, _engine.World.Hour)) @(_engine?.IsNight == true ? "🌙" : "☀️")</span>
+            @foreach (var speed in Speeds)
+            {
+                <button @key="speed" class="@(_speed == speed ? "active" : "")" @onclick="() => SetSpeed(speed)"
+                        title="@(speed == 0 ? Ui.T("pauseTitle") : Ui.T("speedTitle", speed))">
+                    @(speed == 0 ? Ui.T("pause") : $"▶ {speed}×")
+                </button>
+            }
+        </div>
+
+        <div class="group">
+            @foreach (var tool in Tools)
+            {
+                <button @key="tool.Tool" class="@(_tool == tool.Tool ? "active" : "")" @onclick="() => SelectTool(tool.Tool)"
+                        title="@Ui.T($"help.{tool.Tool}")">
+                    @tool.Icon @Ui.T($"tool.{tool.Tool}")
+                </button>
+            }
+        </div>
+
+        <div class="group">
+            <button @onclick="() => SaveAsync(false)" title="@Ui.T("saveTitle")">@Ui.T("save")</button>
+            <button class="@(_confirmNew ? "danger" : "")" @onclick="NewWorldAsync" title="@Ui.T("newWorldTitle")">
+                @(_confirmNew ? Ui.T("confirm") : Ui.T("newWorld"))
+            </button>
+            <button class="@(_toastsEnabled ? "active-soft" : "")" @onclick="ToggleToasts" title="@Ui.T("toastsTitle")">
+                @(_toastsEnabled ? "🔔" : "🔕") @Ui.T("toasts")
+            </button>
+            <button @onclick="ToggleLanguageAsync" title="@Ui.T("langTitle")">@(Ui.IsHungarian ? "🇬🇧 EN" : "🇭🇺 HU")</button>
+        </div>
+
+        <div class="status">@_status</div>
+    </header>
+
+    <main>
+        <section class="map">
+            <div class="map-frame">
+                <canvas @ref="_canvas" class="@(_tool == PlayerTool.Inspect ? "inspect" : "drop")"></canvas>
+
+                <div class="zoom-controls">
+                    <button @onclick="() => ZoomAsync(1.5)" title="@Ui.T("zoomIn")">＋</button>
+                    <button @onclick="() => ZoomAsync(1 / 1.5)" title="@Ui.T("zoomOut")">－</button>
+                    <button @onclick="ResetViewAsync" title="@Ui.T("zoomReset")">⤢</button>
+                    <button class="@(_follow ? "active" : "")" disabled="@(SelectedElf is null)"
+                            @onclick="ToggleFollowAsync" title="@Ui.T("followTitle")">@Ui.T("follow")</button>
+                </div>
+
+                <div class="toasts">
+                    @foreach (var toast in _toasts)
+                    {
+                        <div @key="toast.Id" class="toast" @onclick="() => DismissToast(toast)" title="@Ui.T("toast.close")">
+                            <div class="toast-title">@Ui.T("toast.title") · @Ui.T("dayHeader", toast.Event.Day)</div>
+                            <div class="toast-text">@Ui.Event(toast.Event)</div>
+                            @if (SantaWorkshop.Simulation.Texts.Explain(Ui.Lang, toast.Event.Key) is { } why)
+                            {
+                                <div class="toast-why">@why</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="hint">@Ui.T($"help.{_tool}") @Ui.T("zoomHint")</div>
+        </section>
+
+        <aside class="panel">
+            @if (_engine is null)
+            {
+                <p class="muted">@Ui.T("waking")</p>
+            }
+            else
+            {
+                <StatisticsPanel Engine="_engine" Stats="_stats" OnSelectElf="SelectElf" />
+
+                <nav class="tabs">
+                    <button class="@Tab("chronicle")" @onclick="@(() => ShowTab("chronicle"))">@Ui.T("tab.chronicle")</button>
+                    <button class="@Tab("dialogues")" @onclick="@(() => ShowTab("dialogues"))">@Ui.T("tab.dialogues")</button>
+                    <button class="@Tab("charts")" @onclick="@(() => ShowTab("charts"))">@Ui.T("tab.charts")</button>
+                    <button class="@Tab("language")" @onclick="@(() => ShowTab("language"))">@Ui.T("tab.language")</button>
+                    <button class="@Tab("elves")" @onclick="@(() => ShowTab("elves"))">@Ui.T("tab.elves")</button>
+                    @if (SelectedElf is not null)
+                    {
+                        <button class="@Tab("elf")" @onclick="@(() => ShowTab("elf"))">🔍 @SelectedElf.Name</button>
+                    }
+                </nav>
+
+                <div class="tab-body">
+                    @switch (_tab)
+                    {
+                        case "chronicle":
+                            <ChronicleView World="_engine.World" />
+                            break;
+                        case "dialogues":
+                            <DialogueView Engine="_engine" SelectedElfId="_selectedElf" OnSelectElf="SelectElf" />
+                            break;
+                        case "charts":
+                            <h3>@Ui.T("chart.population")</h3>
+                            <canvas class="chart" @ref="_populationChart"></canvas>
+                            <h3>@Ui.T("chart.words")</h3>
+                            <canvas class="chart" @ref="_languageChart"></canvas>
+                            <h3>@Ui.T("chart.mood")</h3>
+                            <canvas class="chart" @ref="_moodChart"></canvas>
+                            break;
+                        case "language":
+                            <LanguageView Engine="_engine" />
+                            break;
+                        case "elves":
+                            <ElvesView Engine="_engine" OnSelectElf="SelectElf" />
+                            break;
+                        case "elf" when SelectedElf is not null:
+                            <ElfInspector Engine="_engine" Elf="SelectedElf" OnSelectElf="SelectElf" OnClose="ClearSelection" />
+                            break;
+                        case "elf":
+                            <p class="muted">@Ui.T("elf.dead")</p>
+                            break;
+                    }
+                </div>
+            }
+        </aside>
+    </main>
+</div>

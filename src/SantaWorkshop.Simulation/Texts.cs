@@ -1,0 +1,222 @@
+namespace SantaWorkshop.Simulation;
+
+/// <summary>
+/// Localized texts for chronicle events and simulation terms. Arguments starting with "§" are term
+/// tokens (for example "§c.Food" or "§b.Storage") that are translated as well.
+/// </summary>
+public static class Texts
+{
+    public const string English = "en";
+    public const string Hungarian = "hu";
+
+    private static readonly Dictionary<string, (string En, string Hu)> Events = new()
+    {
+        ["ice.first"] = ("{0} fell through thin ice and barely escaped. The elves learned that ice can be dangerous.",
+            "{0} beszakadt a vékony jégen, és épphogy kimászott. Az elfek megtanulták, hogy a jég veszélyes lehet."),
+        ["ice"] = ("{0} fell through thin ice.", "{0} beszakadt a vékony jégen."),
+        ["discover.first"] = ("{0} discovered {1} for the very first time.", "{0} elsőként fedezte fel: {1}."),
+        ["discover"] = ("{0} discovered {1}.", "{0} felfedezte: {1}."),
+        ["bake.first"] = ("{0} baked the first cookies in {1}.", "{0} megsütötte az első sütiket itt: „{1}”."),
+        ["tool.first"] = ("{0} crafted the first tool by hand.", "{0} kézzel elkészítette az első szerszámot."),
+        ["store.first"] = ("{0} stored food in {1} for others to eat.", "{0} ételt tett el itt: „{1}”, hogy mások is ehessenek."),
+        ["gift.first"] = ("{0} gave the very first gift, to {1}.", "{0} adta a legelső ajándékot. A megajándékozott: {1}."),
+        ["gift"] = ("{0} gave a gift to {1}.", "{0} ajándékot adott neki: {1}."),
+        ["share.first"] = ("{0} shared food with a hungry {1}: the first act of charity.",
+            "{0} megosztotta az ételét az éhes {1} nevű társával. Ez volt az első jótett."),
+        ["share"] = ("{0} shared food with {1}.", "{0} megosztotta az ételét {1} nevű társával."),
+        ["theft.first"] = ("{0} stole food from {1}. It is the first crime the elves have known.",
+            "{0} ételt lopott {1} nevű társától. Ez volt az elfek első bűntette."),
+        ["theft"] = ("{0} stole food from {1}.", "{0} ételt lopott {1} nevű társától."),
+        ["knowledge.first"] = ("{0} told {1} where to find food with the word \"{2}\". Words now carry knowledge.",
+            "{0} a „{2}” szóval elárulta {1} nevű társának, hol talál ételt. A szavak mostantól tudást hordoznak."),
+        ["word.first"] = ("{0} spoke the very first word: \"{1}\" (meaning {2}).", "{0} kimondta a legelső szót: „{1}” (jelentése: {2})."),
+        ["word.invented"] = ("{0} invented the word \"{1}\" ({2}).", "{0} kitalálta a „{1}” szót ({2})."),
+        ["word.drift"] = ("{0} began pronouncing \"{1}\" as \"{2}\" ({3}).", "{0} a „{1}” szót már „{2}” alakban ejti ({3})."),
+        ["player.cookies"] = ("A shower of cookies fell from the sky ({0}, {1}).", "Sütizápor hullott az égből ({0}, {1})."),
+        ["player.magic"] = ("Christmas magic sparkled into the snow ({0}, {1}).", "Karácsonyi varázslat szikrázott a hóban ({0}, {1})."),
+        ["player.gift"] = ("Wrapped gifts appeared out of nowhere ({0}, {1}).", "Becsomagolt ajándékok jelentek meg a semmiből ({0}, {1})."),
+        ["player.tool"] = ("Shiny tools appeared in the snow ({0}, {1}).", "Fényes szerszámok jelentek meg a hóban ({0}, {1})."),
+        ["build.start"] = ("{0} began building a new {1} and called it \"{2}\".", "{0} új {1} építésébe kezdett, és elnevezte: „{2}”."),
+        ["build.first"] = ("The first {0} was completed: \"{1}\", built by {2} elves.", "Elkészült az első {0}: „{1}”. {2} elf építette."),
+        ["build.done"] = ("The {0} \"{1}\" was completed.", "Elkészült egy újabb {0}: „{1}”."),
+        ["birth.first"] = ("The first baby elf was born: {0}, child of {1} and {2}.", "Megszületett az első elfbaba: {0}, {1} és {2} gyermeke."),
+        ["birth.firstFamily"] = ("The first baby elf was born: {0} of the {1} family, child of {2} and {3}.",
+            "Megszületett az első elfbaba: {0} ({1} család), {2} és {3} gyermeke."),
+        ["birth.generation"] = ("{0} was born, the first elf of generation {1}.", "Megszületett {0}, az első elf a(z) {1}. nemzedékből."),
+        ["birth"] = ("{0} was born to {1} and {2}.", "Megszületett {0}, {1} és {2} gyermeke."),
+        ["birth.family"] = ("{0} of the {1} family was born to {2} and {3}.", "Megszületett {0} ({1} család), {2} és {3} gyermeke."),
+        ["death.first"] = ("{0} died of {1} at the age of {2} days. It is the first death the elves have witnessed.",
+            "{0} meghalt ({1}), {2} napos korában. Ez volt az első halál, amit az elfek átéltek."),
+        ["death"] = ("{0} died of {1} at the age of {2} days.", "{0} meghalt ({1}), {2} napos korában."),
+        ["extinct"] = ("The last elf has died. The workshop falls silent.", "Meghalt az utolsó elf. A műhely elcsendesedik."),
+        ["gathering.first"] = ("{0} elves gathered around {1} together for the first time.", "{0} elf először gyűlt össze közösen ennél a fánál: „{1}”."),
+        ["grownup"] = ("{0} has grown up.", "{0} felnőtt."),
+        ["adopted"] = ("{0} elves adopted the word \"{1}\" ({2}), first spoken by {3}.", "Már {0} elf használja a „{1}” szót ({2}). Először {3} mondta ki."),
+        ["lexicon.replaced"] = ("\"{0}\" replaced \"{1}\" as the common word for {2}.", "Mostantól „{0}” a közös szó erre: {2} (a régi „{1}” helyett)."),
+        ["lexicon.new"] = ("\"{0}\" became the common word for {1}, used by {2} elves.", "„{0}” lett a közös szó erre: {1}. {2} elf használja."),
+        ["family.gone"] = ("The last of the {0} family is gone.", "Kihalt egy család: {0}."),
+        ["family.formed"] = ("A family of {0} elves formed: the {1} family.", "Kialakult egy {0} fős család: {1}."),
+        ["family.grown"] = ("The {0} family has grown to {1} elves.", "{0} család már {1} tagot számlál."),
+        ["leader.first"] = ("The elves have begun to look up to {0}. A leader has emerged.", "Az elfek felnéznek valakire: {0}. Megjelent az első vezető."),
+        ["leader"] = ("{0} is now the most admired elf in the village.", "{0} lett a falu legcsodáltabb elfje."),
+        ["role.first"] = ("{0} became the village's first {1}.", "{0} a falu első szakembere lett: {1}."),
+        ["role"] = ("{0} became a {1}.", "{0} új szerepet talált: {1}."),
+        ["tradition.gone"] = ("The tradition of the {0} has been forgotten.", "Feledésbe merült egy hagyomány: {0}."),
+        ["tradition.first"] = ("A tradition emerged: every day the elves now meet for the {0}.",
+            "Hagyomány született: az elfek mostantól minden nap összegyűlnek ({0})."),
+        ["tradition"] = ("A new tradition emerged: the {0}.", "Új hagyomány született: {0}."),
+        ["population"] = ("The population reached {0} elves.", "A népesség elérte a {0} főt."),
+        ["century"] = ("Day {0}: {1} elves live in the workshop, speaking {2} words.", "{0}. nap: {1} elf él a műhelyben, és {2} szót beszélnek.")
+    };
+
+    private static readonly Dictionary<string, (string En, string Hu)> Terms = new()
+    {
+        ["c.Food"] = ("food", "étel"),
+        ["c.Danger"] = ("danger", "veszély"),
+        ["c.Friend"] = ("friend", "barát"),
+        ["c.Gift"] = ("gift", "ajándék"),
+        ["c.Home"] = ("home", "otthon"),
+        ["c.Forest"] = ("forest", "erdő"),
+        ["c.Energy"] = ("energy", "energia"),
+        ["c.Tool"] = ("tool", "szerszám"),
+        ["b.Storage"] = ("storage", "raktár"),
+        ["b.Workshop"] = ("workshop", "műhely"),
+        ["b.Bakery"] = ("bakery", "pékség"),
+        ["b.ChristmasTree"] = ("Christmas tree", "karácsonyfa"),
+        ["r.Cookie"] = ("cookies", "süti"),
+        ["r.Berry"] = ("berries", "bogyó"),
+        ["r.Magic"] = ("Christmas magic", "karácsonyi varázslat"),
+        ["r.Wood"] = ("wood", "fa"),
+        ["r.Gift"] = ("gifts", "ajándék"),
+        ["r.Tool"] = ("tools", "szerszám"),
+        ["role.woodcutter"] = ("woodcutter", "favágó"),
+        ["role.builder"] = ("builder", "építő"),
+        ["role.baker"] = ("baker", "pék"),
+        ["role.toolmaker"] = ("toolmaker", "szerszámkészítő"),
+        ["role.explorer"] = ("explorer", "felfedező"),
+        ["role.storyteller"] = ("storyteller", "mesemondó"),
+        ["cause.starvation"] = ("starvation", "éhezés"),
+        ["cause.exhaustion"] = ("exhaustion", "kimerültség"),
+        ["cause.old age"] = ("old age", "öregség"),
+        ["time.midnight"] = ("midnight", "éjféli"),
+        ["time.dawn"] = ("dawn", "hajnali"),
+        ["time.morning"] = ("morning", "reggeli"),
+        ["time.midday"] = ("midday", "déli"),
+        ["time.afternoon"] = ("afternoon", "délutáni"),
+        ["time.evening"] = ("evening", "esti"),
+        ["time.night"] = ("night", "éjszakai")
+    };
+
+    public static string Format(string language, string key, IReadOnlyList<string> args)
+    {
+        if (!Events.TryGetValue(key, out var template))
+        {
+            return key;
+        }
+
+        var text = language == Hungarian ? template.Hu : template.En;
+        var translated = args.Select(a => a.StartsWith('§') ? Term(language, a[1..]) : a).ToArray<object>();
+        return string.Format(text, translated);
+    }
+
+    public static string Term(string language, string key)
+    {
+        if (key.StartsWith("tr."))
+        {
+            return Tradition(language, key[3..]);
+        }
+
+        if (!Terms.TryGetValue(key, out var term))
+        {
+            return key;
+        }
+
+        return language == Hungarian ? term.Hu : term.En;
+    }
+
+    public static string Concept(string language, Shared.Concept concept) => Term(language, $"c.{concept}");
+
+    public static string Building(string language, Shared.BuildingType type) => Term(language, $"b.{type}");
+
+    public static string Role(string language, string role) => Term(language, $"role.{role}");
+
+    public static string TimeOfDay(int hour) => hour switch
+    {
+        < 5 => "midnight",
+        < 9 => "dawn",
+        < 12 => "morning",
+        < 15 => "midday",
+        < 18 => "afternoon",
+        < 21 => "evening",
+        _ => "night"
+    };
+
+    public static string Tradition(string language, string timeOfDay) =>
+        language == Hungarian
+            ? $"{Term(language, $"time.{timeOfDay}")} összejövetel a karácsonyfánál"
+            : $"{Term(language, $"time.{timeOfDay}")} gathering at the Christmas tree";
+
+    public static string Describe(string language, Shared.WorldEvent entry) =>
+        entry.Key is null ? entry.Message : Format(language, entry.Key, entry.Args ?? []);
+
+    // Events that are not scripted outcomes but patterns arising from many small individual decisions.
+    private static readonly Dictionary<string, (string En, string Hu)> Emergence = new()
+    {
+        ["lexicon.new"] = ("Nobody defined this word. One elf made it up and it spread through countless small conversations until most elves agreed on it.",
+            "Ezt a szót senki nem programozta be. Egy elf találta ki, és rengeteg apró beszélgetésen át terjedt, míg a legtöbben el nem fogadták."),
+        ["lexicon.replaced"] = ("Language drifts by itself: a competing word slowly won over the speakers, just like in human languages.",
+            "A nyelv magától változik: egy versengő szó lassan meghódította a beszélőket, akárcsak az emberi nyelvekben."),
+        ["adopted"] = ("A word is spreading from elf to elf. No rule tells them to agree.",
+            "Egy szó elfről elfre terjed. Semmilyen szabály nem írja elő, hogy egyetértsenek."),
+        ["tradition.first"] = ("Gatherings are not scheduled. Elves who enjoyed meeting at a certain hour came back at that hour, and the habit spread.",
+            "Az összejövetelek nincsenek beütemezve. Akik jól érezték magukat egy adott órában, visszatértek, és a szokás terjedni kezdett."),
+        ["tradition"] = ("Another shared habit formed from individual routines.",
+            "Egyéni szokásokból újabb közös szokás alakult ki."),
+        ["tradition.gone"] = ("A tradition fades when nobody keeps it alive.",
+            "A hagyomány elhalványul, ha senki sem tartja életben."),
+        ["leader.first"] = ("There is no leader role in the code. Many elves simply like this one, so its words are copied more often.",
+            "A kódban nincs vezető szerep. Ezt az elfet egyszerűen sokan kedvelik, ezért a szavait is gyakrabban átveszik."),
+        ["leader"] = ("Admiration shifted between elves on its own.",
+            "A csodálat magától vándorolt át egyik elfről a másikra."),
+        ["role.first"] = ("Elves are never assigned jobs. Practice made this elf better at one task, so it kept choosing it.",
+            "Az elfek nem kapnak munkát. A gyakorlás ügyesebbé tette ebben, ezért egyre inkább ezt választja."),
+        ["knowledge.first"] = ("Language became useful: a word passed real knowledge from one mind to another.",
+            "A nyelv hasznossá vált: egy szó valódi tudást vitt át egyik elméből a másikba."),
+        ["share.first"] = ("There is no 'share' rule. A generous elf who liked its hungry companion decided to give.",
+            "Nincs „ossz meg” szabály. Egy nagylelkű elf, aki kedvelte éhes társát, maga döntött úgy, hogy ad."),
+        ["theft.first"] = ("Hunger and a selfish personality met an elf carrying food.",
+            "Az éhség és az önzés találkozott egy elffel, akinél étel volt."),
+        ["gathering.first"] = ("Several elves independently decided to visit the tree at the same time.",
+            "Több elf egymástól függetlenül döntött úgy, hogy ugyanakkor megy a fához."),
+        ["family.formed"] = ("Families grow from friendships that became strong enough for children.",
+            "A családok olyan barátságokból nőnek ki, amelyek elég erősek lettek a gyermekekhez."),
+        ["family.grown"] = ("Families grow from friendships that became strong enough for children.",
+            "A családok olyan barátságokból nőnek ki, amelyek elég erősek lettek a gyermekekhez."),
+        ["gift.first"] = ("The elf chose to give away something it could have kept.",
+            "Az elf maga döntött úgy, hogy odaadja, amit megtarthatott volna."),
+        ["store.first"] = ("Nobody told them to save for later. A generous elf started a shared pantry.",
+            "Senki sem mondta nekik, hogy tegyenek félre. Egy nagylelkű elf közös kamrát kezdett."),
+        ["birth.generation"] = ("Each generation inherits mixed personalities and fragments of its parents' language.",
+            "Minden nemzedék a szülők keveredő személyiségét és nyelvük töredékeit örökli.")
+    };
+
+    /// <summary>True for events that arose from the simulation's evolution rather than a scripted rule.</summary>
+    public static bool IsEmergent(Shared.WorldEvent entry)
+    {
+        if (entry.Key is null || !Emergence.ContainsKey(entry.Key))
+        {
+            return false;
+        }
+
+        var args = entry.Args ?? [];
+        return entry.Key switch
+        {
+            "adopted" => args.Length > 0 && int.TryParse(args[0], out var speakers) && speakers >= 10,
+            "family.grown" => args.Length > 1 && int.TryParse(args[1], out var size) && size >= 8,
+            _ => true
+        };
+    }
+
+    public static string? Explain(string language, string? key) =>
+        key is not null && Emergence.TryGetValue(key, out var text) ? (language == Hungarian ? text.Hu : text.En) : null;
+}

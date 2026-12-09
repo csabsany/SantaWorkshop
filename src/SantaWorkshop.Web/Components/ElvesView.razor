@@ -1,0 +1,54 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+<div class="filters">
+    <select @bind="_sort">
+        <option value="name">@Ui.T("sort.name")</option>
+        <option value="age">@Ui.T("sort.age")</option>
+        <option value="family">@Ui.T("sort.family")</option>
+        <option value="happiness">@Ui.T("sort.happiness")</option>
+        <option value="influence">@Ui.T("sort.influence")</option>
+    </select>
+</div>
+
+<table class="grid elves">
+    <thead>
+        <tr>
+            <th></th><th>@Ui.T("col.name")</th><th>@Ui.T("col.age")</th><th>@Ui.T("col.family")</th>
+            <th>@Ui.T("col.role")</th><th>@Ui.T("col.doing")</th><th>@Ui.T("col.mood")</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var elf in Sorted())
+        {
+            <tr @key="elf.Id" @onclick="() => OnSelectElf.InvokeAsync(elf.Id)" class="clickable">
+                <td><span class="hat" style="@Format.Hat(elf)"></span></td>
+                <td>@elf.Name</td>
+                <td>@elf.Age@(elf.IsChild ? " 🍼" : "")</td>
+                <td>@(Engine.FamilyName(elf.FamilyId) ?? "–")</td>
+                <td>@Ui.Role(elf.Role)</td>
+                <td class="muted">@Format.Activity(Engine, elf)</td>
+                <td><div class="bar"><div style="width:@Format.Percent(elf.Happiness)"></div></div></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private string _sort = "name";
+
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback<Guid> OnSelectElf { get; set; }
+
+    private IEnumerable<Elf> Sorted() => _sort switch
+    {
+        "age" => Engine.World.Elves.OrderByDescending(e => e.Age),
+        "family" => Engine.World.Elves.OrderBy(e => Engine.FamilyName(e.FamilyId) ?? "~").ThenBy(e => e.Name),
+        "happiness" => Engine.World.Elves.OrderByDescending(e => e.Happiness),
+        "influence" => Engine.World.Elves.OrderByDescending(e => Engine.InfluenceOf(e.Id)),
+        _ => Engine.World.Elves.OrderBy(e => e.Name)
+    };
+}

@@ -1,0 +1,65 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+<div class="filters">
+    <select @bind="_importance">
+        <option value="@EventImportance.Major">@Ui.T("filter.major")</option>
+        <option value="@EventImportance.Normal">@Ui.T("filter.normal")</option>
+        <option value="@EventImportance.Minor">@Ui.T("filter.all")</option>
+    </select>
+    <select @bind="_category">
+        <option value="">@Ui.T("filter.topics")</option>
+        @foreach (var category in Enum.GetValues<EventCategory>())
+        {
+            <option value="@category">@Format.Category(category) @Ui.T($"cat.{category}")</option>
+        }
+    </select>
+</div>
+
+<div class="chronicle">
+    @{
+        int? currentDay = null;
+        var any = false;
+    }
+    @foreach (var entry in Visible())
+    {
+        any = true;
+        if (entry.Day != currentDay)
+        {
+            currentDay = entry.Day;
+            <div class="day">@Ui.T("dayHeader", entry.Day)</div>
+        }
+        <div class="event @entry.Importance.ToString().ToLowerInvariant() @(Texts.IsEmergent(entry) ? "emergent" : "")">
+            <span class="icon">@(Texts.IsEmergent(entry) ? "✨" : Format.Category(entry.Category))</span>
+            <span>@Ui.Event(entry)</span>
+        </div>
+    }
+    @if (!any)
+    {
+        <p class="muted">@Ui.T("chronicle.empty")</p>
+    }
+</div>
+
+@code {
+    private EventImportance _importance = EventImportance.Normal;
+    private string _category = "";
+
+    [Parameter, EditorRequired]
+    public WorldState World { get; set; } = default!;
+
+    private IEnumerable<WorldEvent> Visible()
+    {
+        var count = 0;
+        for (var i = World.Events.Count - 1; i >= 0 && count < 250; i--)
+        {
+            var entry = World.Events[i];
+            if (entry.Importance < _importance || (_category != "" && entry.Category.ToString() != _category))
+            {
+                continue;
+            }
+
+            count++;
+            yield return entry;
+        }
+    }
+}

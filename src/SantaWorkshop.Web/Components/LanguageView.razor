@@ -1,0 +1,77 @@
+@using SantaWorkshop.Shared
+@using SantaWorkshop.Simulation
+
+@{
+    var usage = Engine.GetWordUsage();
+    var population = Math.Max(1, Engine.World.Elves.Count);
+}
+
+<h3>@Ui.T("lang.common")</h3>
+<table class="grid">
+    <thead><tr><th>@Ui.T("lang.meaning")</th><th>@Ui.T("lang.word")</th><th>@Ui.T("lang.speakers")</th><th>@Ui.T("lang.since")</th></tr></thead>
+    <tbody>
+        @foreach (var concept in Enum.GetValues<Concept>())
+        {
+            var era = Engine.World.Lexicon.LastOrDefault(l => l.Concept == concept && l.UntilDay is null);
+            var top = usage.FirstOrDefault(u => u.Concept == concept);
+            <tr>
+                <td>@Ui.ConceptIcon(concept) @Ui.Concept(concept)</td>
+                @if (era is not null)
+                {
+                    var speakers = usage.FirstOrDefault(u => u.Word == era.Word && u.Concept == concept)?.Speakers ?? 0;
+                    <td class="word">„@era.Word”</td>
+                    <td>@speakers (@Format.Percent(speakers / (double)population))</td>
+                    <td>@Ui.T("lang.sinceDay", era.FromDay)</td>
+                }
+                else if (top is not null)
+                {
+                    <td class="word muted">„@top.Word”?</td>
+                    <td>@top.Speakers</td>
+                    <td class="muted">@Ui.T("lang.noConsensus")</td>
+                }
+                else
+                {
+                    <td class="muted" colspan="3">@Ui.T("lang.noWord")</td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h3>@Ui.T("lang.living")</h3>
+<table class="grid">
+    <thead><tr><th>@Ui.T("lang.word")</th><th>@Ui.T("lang.meaning")</th><th>@Ui.T("lang.speakers")</th><th>@Ui.T("lang.origin")</th></tr></thead>
+    <tbody>
+        @foreach (var word in usage.Take(60))
+        {
+            <tr class="@(word.IsCommon ? "common" : "")">
+                <td class="word">„@word.Word”</td>
+                <td>@Ui.Concept(word.Concept)</td>
+                <td>@word.Speakers</td>
+                <td class="muted">
+                    @if (word.DerivedFrom is not null)
+                    {
+                        @Ui.T("lang.drifted", word.DerivedFrom)
+                    }
+                    @(word.Inventor is null ? Ui.T("lang.ancient") : Ui.T("lang.inventor", word.Inventor, word.Day ?? 0))
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (Engine.World.Lexicon.Any(l => l.UntilDay is not null))
+{
+    <h3>@Ui.T("lang.past")</h3>
+    <ul class="history">
+        @foreach (var era in Engine.World.Lexicon.Where(l => l.UntilDay is not null).OrderByDescending(l => l.UntilDay))
+        {
+            <li>@Ui.T("lang.era", era.Word, Ui.Concept(era.Concept), era.FromDay, era.UntilDay ?? 0)</li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public SimulationEngine Engine { get; set; } = default!;
+}
