@@ -37,7 +37,7 @@ jobs:
         run: dotnet test -c Release
 
       - name: Publish (AOT)
-        run: dotnet publish src/SantaWorkshop.Web -c Release -o publish
+        run: dotnet publish src/SantaWorkshop.Web -c Release -o publish -p:RunAOTCompilation=true -p:WasmStripILAfterAOT=true
 
       - name: Adjust for GitHub Pages
         run: |
