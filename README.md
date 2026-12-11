@@ -7,6 +7,12 @@ You only shape the environment.
 
 The interface is in **Hungarian by default**. Use the **🇬🇧 EN / 🇭🇺 HU** button to switch languages.
 
+## Play it in your browser
+
+**https://csabsany.github.io/SantaWorkshop/** — no installation needed; every push to `main` is deployed
+automatically by [deploy-pages.yml](.github/workflows/deploy-pages.yml). The world autosaves to your browser's
+LocalStorage, so each visitor gets their own world.
+
 ## Running
 
 Requires the .NET 9 SDK.
