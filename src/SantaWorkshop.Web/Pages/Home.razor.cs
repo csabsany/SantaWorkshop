@@ -72,6 +72,8 @@ public partial class Home
     private bool _soundEnabled;
     private bool _showSettings;
     private long _lastVoiceTick;
+    private string[] _activityCache = [];
+    private long _activityAt;
     private int _nextToastId;
 
     private sealed record Toast(int Id, WorldEvent Event, DateTime Until);
@@ -176,12 +178,13 @@ public partial class Home
         var accumulator = 0.0;
         var lastUi = 0.0;
         var lastSave = 0.0;
+        var lastPush = 0.0;
 
         while (!token.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(40, token);
+                await Task.Delay(16, token);
             }
             catch (TaskCanceledException)
             {
@@ -204,7 +207,8 @@ public partial class Home
 
             var ticks = 0;
             var budget = Stopwatch.StartNew();
-            while (accumulator >= 1 && budget.ElapsedMilliseconds < 30)
+            // Short slices keep the browser's single thread free to paint between simulation bursts.
+            while (accumulator >= 1 && budget.ElapsedMilliseconds < 10)
             {
                 _engine.Tick();
                 accumulator -= 1;
@@ -213,7 +217,10 @@ public partial class Home
 
             if (ticks > 0)
             {
-                await PushFrameAsync(Math.Max(40, ticks * 1000.0 / Math.Max(1, _speed)), advanced: true);
+                // Interpolate over the real time since the previous frame so motion stays continuous.
+                var sincePush = now - lastPush;
+                lastPush = now;
+                await PushFrameAsync(Math.Clamp(sincePush, 16, 1000), advanced: true);
             }
 
             if (_engine.World.Day != _chartDay)
@@ -286,7 +293,15 @@ public partial class Home
         }
 
         var bubbleTicks = Math.Max(2, _speed / 10);
-        var activities = new string[elves.Count];
+        var activities = _activityCache.Length == elves.Count && advanced && Environment.TickCount64 - _activityAt < 250
+            ? _activityCache
+            : new string[elves.Count];
+        var refreshActivities = !ReferenceEquals(activities, _activityCache);
+        if (refreshActivities)
+        {
+            _activityCache = activities;
+            _activityAt = Environment.TickCount64;
+        }
         var voiceWords = new List<string>();
         var voiceData = new List<double>();
         var o = 6;
@@ -310,15 +325,18 @@ public partial class Home
             data[o + 12] = elf.Inventory.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).Select(kv => (int)kv.Key).FirstOrDefault(-1);
             data[o + 13] = elf.ActionProgress > 0 ? 1 : 0;
             labels[i] = speaking ? elf.Utterance! + "!" : "";
-            activities[i] = Format.Activity(_engine, elf);
+            if (refreshActivities)
+            {
+                activities[i] = Format.Activity(_engine, elf);
+            }
 
             // Each elf has its own voice: hue and age set the pitch, sociability the tempo.
             if (elf.Utterance is not null && elf.UtteranceTick > _lastVoiceTick && elf.Utterance != "!!")
             {
                 voiceWords.Add(elf.Utterance);
                 voiceData.Add(i);
-                voiceData.Add(Math.Min(2, 1.55 + elf.Hue / 360 * 0.3 + (elf.IsChild ? 0.15 : 0)));
-                voiceData.Add(1.1 + elf.Personality.Sociability * 0.4);
+                voiceData.Add(Math.Min(2, 1.75 + elf.Hue / 360 * 0.2 + (elf.IsChild ? 0.1 : 0)));
+                voiceData.Add(1.2 + elf.Personality.Sociability * 0.35);
             }
             names[i] = elf.Name;
             _lastPositions[elf.Id] = (elf.X, elf.Y);
@@ -386,8 +404,9 @@ public partial class Home
         _lastVoiceTick = world.Tick;
 
         await _module.InvokeVoidAsync("pushFrame", data, labels, names, durationMs);
+        var audible = _soundEnabled && _speed <= 20;
         await _module.InvokeVoidAsync("pushExtras", activities, settlementData, settlementNames,
-            _soundEnabled && _speed <= 20 ? voiceWords.ToArray() : Array.Empty<string>(), voiceData.ToArray());
+            audible ? voiceWords.ToArray() : Array.Empty<string>(), voiceData.ToArray(), audible);
     }
 
     private async Task DrawChartsAsync()

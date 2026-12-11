@@ -19,7 +19,8 @@ let frame = null, frameTime = 0, frameDuration = 1000;
 let labels = [], names = [], activities = [], settlementData = [], settlementNames = [];
 let running = false;
 
-const view = { zoom: 1, cx: 400, cy: 400, follow: false };
+const view = { zoom: 1, targetZoom: 1, anchorX: 0, anchorY: 0, cx: 400, cy: 400, follow: false };
+let lastDraw = 0;
 const drag = { active: false, moved: false, x: 0, y: 0 };
 
 export function init(canvasElement, dotnetRef) {
@@ -31,8 +32,10 @@ export function init(canvasElement, dotnetRef) {
 
     canvas.addEventListener("wheel", e => {
         e.preventDefault();
-        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-        zoomAt(factor, e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
+        // Proportional to the wheel/trackpad delta, so zooming is continuous and eased in draw().
+        const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+        const factor = Math.exp(-Math.max(-300, Math.min(300, pixels)) * 0.0022);
+        requestZoom(view.targetZoom * factor, e.offsetX * devicePixelRatio, e.offsetY * devicePixelRatio);
     }, { passive: false });
 
     canvas.addEventListener("pointerdown", e => {
@@ -82,18 +85,18 @@ export function dispose() {
 }
 
 export function zoomBy(factor) {
-    zoomAt(factor, canvas.width / 2, canvas.height / 2);
+    requestZoom(view.targetZoom * factor, canvas.width / 2, canvas.height / 2);
 }
 
 export function resetView() {
-    view.zoom = 1;
+    view.zoom = view.targetZoom = 1;
     view.cx = width * TILE / 2;
     view.cy = height * TILE / 2;
 }
 
 export function setFollow(follow) {
     view.follow = follow;
-    if (follow && view.zoom < 2.5) view.zoom = 2.5;
+    if (follow && view.targetZoom < 2.5) requestZoom(2.5, canvas.width / 2, canvas.height / 2);
 }
 
 function baseScale() {
@@ -119,10 +122,22 @@ function toScreen(wx, wy) {
     return { x: wx * s + o.x, y: wy * s + o.y };
 }
 
-function zoomAt(factor, sx, sy) {
-    const before = toWorld(sx, sy);
-    view.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * factor));
-    const after = toWorld(sx, sy);
+function requestZoom(target, sx, sy) {
+    view.targetZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, target));
+    view.anchorX = sx;
+    view.anchorY = sy;
+}
+
+/** Moves the zoom a fraction of the way to its target, keeping the anchor point fixed on screen. */
+function stepZoom(dt) {
+    if (Math.abs(view.targetZoom - view.zoom) < 0.0005) {
+        view.zoom = view.targetZoom;
+        return;
+    }
+    const next = view.zoom + (view.targetZoom - view.zoom) * (1 - Math.exp(-dt / 90));
+    const before = toWorld(view.anchorX, view.anchorY);
+    view.zoom = next;
+    const after = toWorld(view.anchorX, view.anchorY);
     if (!view.follow) {
         view.cx += before.x - after.x;
         view.cy += before.y - after.y;
@@ -145,6 +160,10 @@ function resizeCanvas() {
 }
 
 export function setTerrain(w, h, tiles) {
+    if (w !== width || h !== height) {
+        view.cx = w * TILE / 2;
+        view.cy = h * TILE / 2;
+    }
     width = w;
     height = h;
     terrain = document.createElement("canvas");
@@ -222,22 +241,89 @@ export function pushFrame(data, frameLabels, frameNames, durationMs) {
     frameDuration = Math.max(1, durationMs);
 }
 
-export function pushExtras(frameActivities, settlements, settlementLabels, voiceWords, voiceData) {
+export function pushExtras(frameActivities, settlements, settlementLabels, voiceWords, voiceData, audible) {
     activities = frameActivities;
     settlementData = settlements;
     settlementNames = settlementLabels;
     for (let i = 0; i < voiceWords.length; i++) {
         queueVoice(voiceWords[i], voiceData[i * 3], voiceData[i * 3 + 1], voiceData[i * 3 + 2]);
     }
+    if (audible) maybeAnimalSound();
 }
 
 // ---------------------------------------------------------------- Voices
 
-const sound = { on: false, lang: "hu-HU", voice: null, last: 0 };
+const sound = { on: false, lang: "hu-HU", voice: null, last: 0, nextAnimal: 0 };
+let audio = null;
+
+function ensureAudio() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    audio ??= new Context();
+    if (audio.state === "suspended") audio.resume();
+    return audio;
+}
+
+/** One synthesized call: a pitch glide through the given frequencies, optionally low-passed. */
+function playCall({ type, freqs, duration, volume, lowpass }) {
+    const a = ensureAudio();
+    if (!a) return;
+    const t0 = a.currentTime;
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = type;
+    freqs.forEach((f, i) => {
+        const t = t0 + duration * (i / Math.max(1, freqs.length - 1));
+        if (i === 0) osc.frequency.setValueAtTime(f, t);
+        else osc.frequency.linearRampToValueAtTime(f, t);
+    });
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(volume, t0 + duration * 0.15);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    let node = osc;
+    if (lowpass) {
+        const filter = a.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.value = lowpass;
+        osc.connect(filter);
+        node = filter;
+    }
+    node.connect(gain).connect(a.destination);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.05);
+}
+
+const ANIMAL_CALLS = {
+    0: { type: "sawtooth", freqs: [150, 120, 130], duration: 0.4, volume: 0.1, lowpass: 700 },   // reindeer
+    2: { type: "sawtooth", freqs: [150, 120, 130], duration: 0.4, volume: 0.1, lowpass: 700 },   // tamed reindeer
+    1: { type: "triangle", freqs: [320, 560, 480, 300], duration: 1.6, volume: 0.09 },           // wolf howl
+    3: { type: "sine", freqs: [1500, 2400, 1800], duration: 0.14, volume: 0.07 },                // lokatepe squeak
+    4: { type: "sawtooth", freqs: [85, 70, 62], duration: 0.9, volume: 0.16, lowpass: 320 }      // vezero low bellow
+};
+
+/** Now and then an animal on screen makes its call; closer zoom makes it louder. */
+function maybeAnimalSound() {
+    if (!sound.on || !frame) return;
+    const now = performance.now();
+    if (now < sound.nextAnimal) return;
+    sound.nextAnimal = now + 3000 + Math.random() * 6000;
+    const animalCount = frame[5];
+    if (animalCount === 0) return;
+    const start = 6 + frame[1] * ELF_STRIDE + frame[2] * PILE_STRIDE + frame[3] * BUILDING_STRIDE + frame[4] * FIELD_STRIDE;
+    const o = start + Math.floor(Math.random() * animalCount) * ANIMAL_STRIDE;
+    const p = toScreen(frame[o + 2] * TILE, frame[o + 3] * TILE);
+    if (p.x < 0 || p.y < 0 || p.x > canvas.width || p.y > canvas.height) return;
+    const call = ANIMAL_CALLS[frame[o + 4]];
+    if (!call) return;
+    const loudness = 0.35 + 0.65 * Math.min(1, view.zoom / 3);
+    const pitch = 0.9 + Math.random() * 0.2;
+    playCall({ ...call, freqs: call.freqs.map(f => f * pitch), volume: call.volume * loudness });
+}
 
 export function setSound(on, lang) {
     sound.on = on;
     sound.lang = lang;
+    if (on) ensureAudio();
     if (!("speechSynthesis" in window)) return;
     if (!on) {
         speechSynthesis.cancel();
@@ -629,6 +715,10 @@ function draw() {
     if (!ctx || !terrain) return;
     resizeCanvas();
 
+    const nowMs = performance.now();
+    stepZoom(Math.min(100, nowMs - (lastDraw || nowMs)));
+    lastDraw = nowMs;
+
     const alpha = frame ? Math.min(1, (performance.now() - frameTime) / frameDuration) : 0;
     const elfCount = frame ? frame[1] : 0, pileCount = frame ? frame[2] : 0, buildingCount = frame ? frame[3] : 0;
     const fieldCount = frame ? frame[4] : 0, animalCount = frame ? frame[5] : 0;
@@ -813,15 +903,19 @@ function draw() {
         const selected = frame[o + 7];
         const action = frame[o + 11];
         if (frame[o + 5] && view.zoom >= 2) {
+            ctx.globalAlpha = Math.min(1, (view.zoom - 2) / 0.4);
             ctx.font = `${9 * dpr}px sans-serif`;
             ctx.fillStyle = "#cfe0ff";
             ctx.fillText("z z", p.x + 10 * dpr, p.y - 12 * dpr);
+            ctx.globalAlpha = 1;
         } else if (action !== 0 && action !== 3) {
-            const badge = (view.zoom >= 2 ? 7 : 5) * dpr;
+            const badge = (5 + 2 * Math.min(1, Math.max(0, view.zoom - 1.6) / 0.8)) * dpr;
             drawActivityBadge(action, p.x + 3.2 * scale() + badge * 0.6, p.y - 3.2 * scale() * 1.6, badge);
         }
         const nameY = p.y + 4 * scale();
-        if (view.zoom >= 2.5 || selected) {
+        const nameFade = selected ? 1 : Math.min(1, Math.max(0, (view.zoom - 2.1) / 0.6));
+        if (nameFade > 0) {
+            ctx.globalAlpha = nameFade;
             const name = names[e];
             ctx.font = `${selected ? "bold " : ""}${10 * dpr}px sans-serif`;
             const tw = ctx.measureText(name).width + 6 * dpr;
@@ -829,14 +923,18 @@ function draw() {
             ctx.fillRect(p.x - tw / 2, nameY, tw, 13 * dpr);
             ctx.fillStyle = selected ? "#ffcc00" : "#fff";
             ctx.fillText(name, p.x, nameY + 6.5 * dpr);
+            ctx.globalAlpha = 1;
         }
-        if ((view.zoom >= 3.5 || selected) && activities[e]) {
+        const activityFade = selected ? 1 : Math.min(1, Math.max(0, (view.zoom - 3.1) / 0.6));
+        if (activityFade > 0 && activities[e]) {
+            ctx.globalAlpha = activityFade;
             ctx.font = `italic ${9 * dpr}px sans-serif`;
             const tw = ctx.measureText(activities[e]).width + 6 * dpr;
             ctx.fillStyle = "rgba(20,40,70,0.7)";
             ctx.fillRect(p.x - tw / 2, nameY + 14 * dpr, tw, 12 * dpr);
             ctx.fillStyle = "#d8e8ff";
             ctx.fillText(activities[e], p.x, nameY + 20 * dpr);
+            ctx.globalAlpha = 1;
         }
         if (labels[e]) {
             drawBubble(p.x, p.y - (4 + 3.2 * 2.4 * scale() / dpr) * dpr - 6 * dpr, labels[e], dpr, view.zoom);
