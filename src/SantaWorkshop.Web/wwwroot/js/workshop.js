@@ -1121,20 +1121,78 @@ export function drawChart(chartCanvas, series) {
 }
 
 // ---------------------------------------------------------------- Persistence
+// Saves go to IndexedDB (localStorage quota is too small for large worlds).
+// Legacy localStorage entries are migrated automatically on first load.
 
-export function save(key, json) {
+const dbName = "santas-workshop";
+const storeName = "saves";
+let dbPromise = null;
+
+function openDb() {
+    if (!dbPromise) {
+        dbPromise = new Promise((resolve, reject) => {
+            const request = indexedDB.open(dbName, 1);
+            request.onupgradeneeded = () => request.result.createObjectStore(storeName);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+        dbPromise.catch(() => { dbPromise = null; });
+    }
+    return dbPromise;
+}
+
+function withStore(mode, action) {
+    return openDb().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, mode);
+        const request = action(tx.objectStore(storeName));
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = tx.onerror = () => reject(tx.error);
+    }));
+}
+
+export async function save(key, json) {
     try {
-        localStorage.setItem(key, json);
+        await withStore("readwrite", store => store.put(json, key));
+        localStorage.removeItem(key);
         return true;
     } catch {
-        return false;
+        // Fall back to localStorage if IndexedDB is unavailable (small saves may still fit).
+        try {
+            localStorage.setItem(key, json);
+            return true;
+        } catch {
+            return false;
+        }
     }
 }
 
-export function load(key) {
-    return localStorage.getItem(key);
+export async function load(key) {
+    try {
+        const value = await withStore("readonly", store => store.get(key));
+        if (value !== undefined && value !== null) {
+            return value;
+        }
+        // Migrate a legacy localStorage entry into IndexedDB.
+        const legacy = localStorage.getItem(key);
+        if (legacy !== null) {
+            try {
+                await withStore("readwrite", store => store.put(legacy, key));
+                localStorage.removeItem(key);
+            } catch {
+                // Keep the legacy copy if migration fails.
+            }
+        }
+        return legacy;
+    } catch {
+        return localStorage.getItem(key);
+    }
 }
 
-export function remove(key) {
+export async function remove(key) {
+    try {
+        await withStore("readwrite", store => store.delete(key));
+    } catch {
+        // Ignore: fall through to localStorage cleanup.
+    }
     localStorage.removeItem(key);
 }
