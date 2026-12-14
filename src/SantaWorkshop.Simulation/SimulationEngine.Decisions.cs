@@ -85,9 +85,11 @@ public sealed partial class SimulationEngine
             var workshop = NearestBuilding(elf, BuildingType.Workshop, null);
             if (workshop is not null)
             {
-                if (workshop.Count(ResourceType.Wood) >= 3 && workshop.Count(ResourceType.Tool) < 4)
+                if (workshop.Count(ResourceType.Wood) >= 3
+                    && (workshop.Count(ResourceType.Tool) < 4 || (elf.HasTool && elf.KnowsHunting && !elf.HasBow)))
                 {
-                    _options.Add((ElfAction.Craft, 0.2 + elf.Skill(Activity.Crafting) * 0.75));
+                    var wantsBow = elf.HasTool && elf.KnowsHunting && !elf.HasBow;
+                    _options.Add((ElfAction.Craft, 0.2 + elf.Skill(Activity.Crafting) * 0.75 + (wantsBow ? 0.15 : 0)));
                 }
                 else if (site is null && workshop.Count(ResourceType.Wood) < 3)
                 {

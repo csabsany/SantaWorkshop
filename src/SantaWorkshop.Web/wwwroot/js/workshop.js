@@ -3,7 +3,7 @@
 
 const TILE = 8;
 const TERRAIN_RES = 16;
-const ELF_STRIDE = 14;
+const ELF_STRIDE = 16;
 const PILE_STRIDE = 4;
 const BUILDING_STRIDE = 5;
 const FIELD_STRIDE = 4;
@@ -709,6 +709,116 @@ function elfPosition(o, alpha) {
 
 // ---------------------------------------------------------------- Frame
 
+/** Bow at the elf's side; while hunting it points at the prey and arrows fly in a shallow arc. */
+function drawBow(x, y, r, shooting, huntX, huntY, seed) {
+    const tx = huntX * TILE + TILE / 2, ty = huntY * TILE + TILE / 2;
+    const angle = shooting ? Math.atan2(ty - y, tx - x) : -2.2;
+    ctx.save();
+    // While shooting the bow is held out toward the prey; otherwise it rests at the side.
+    ctx.translate(shooting ? x + Math.cos(angle) * (r + 1) : x - r - 1, shooting ? y + Math.sin(angle) * (r + 1) : y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = "#7a4b22";
+    ctx.lineWidth = 0.55;
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.2, -1, 1);
+    ctx.stroke();
+    const sx = 2.2 * Math.cos(1), sy = 2.2 * Math.sin(1);
+    ctx.strokeStyle = "rgba(240,240,240,0.85)";
+    ctx.lineWidth = 0.2;
+    ctx.beginPath();
+    ctx.moveTo(sx, -sy);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    ctx.restore();
+
+    if (!shooting) return;
+    const dx = tx - x, dy = ty - y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < TILE * 0.8 || dist > TILE * 6) return;
+    const phase = (performance.now() / 650 + seed * 0.37) % 1;
+    if (phase > 0.5) return; // the bow is being drawn between shots
+    const t = phase / 0.5;
+    const ax = x + dx * t, ay = y + dy * t - Math.sin(Math.PI * t) * 1.5;
+    const ux = dx / dist, uy = dy / dist;
+    ctx.strokeStyle = "#6b4a24";
+    ctx.lineWidth = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(ax - ux * 2, ay - uy * 2);
+    ctx.lineTo(ax, ay);
+    ctx.stroke();
+    ctx.fillStyle = "#e8e8e8";
+    ctx.beginPath();
+    ctx.arc(ax, ay, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+/** Hand tools and little particles that make working elves visibly busy (world space). */
+function drawWorkEffect(action, x, y, r, seed) {
+    const now = performance.now();
+    if (action === 8) {
+        // Baking: steam puffs rising above the elf.
+        for (let k = 0; k < 3; k++) {
+            const ph = (now / 2400 + k / 3 + seed * 0.21) % 1;
+            ctx.fillStyle = `rgba(255,255,255,${0.45 * (1 - ph)})`;
+            ctx.beginPath();
+            ctx.arc(x + Math.sin((ph * 5 + k) * 2) * 0.8, y - r * 2.8 - ph * 5, 0.5 + ph * 0.9, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        return;
+    }
+
+    const swing = Math.sin(now / 150 + seed * 1.7);
+    const hx = x + r + 0.4, hy = y - r * 0.3;
+    const len = action === 14 ? 3.4 : 2.6;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(-0.9 + swing * 0.75);
+    ctx.strokeStyle = "#7a4b22";
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -len);
+    ctx.stroke();
+    if (action === 6) {
+        // Axe blade
+        ctx.fillStyle = "#8a96a3";
+        ctx.beginPath();
+        ctx.moveTo(0, -len);
+        ctx.lineTo(1.4, -len + 0.3);
+        ctx.lineTo(1.2, -len + 1.2);
+        ctx.closePath();
+        ctx.fill();
+    } else if (action === 7 || action === 9) {
+        // Hammer head
+        ctx.fillStyle = "#666";
+        ctx.fillRect(-0.9, -len - 0.5, 1.8, 1);
+    } else if (action === 14) {
+        // Hoe blade
+        ctx.fillStyle = "#9a8a70";
+        ctx.fillRect(0, -len - 0.2, 1.3, 0.6);
+    } else if (action === 19) {
+        // Pickaxe head
+        ctx.strokeStyle = "#555";
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.arc(0, -len + 1.6, 1.8, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // Impact particles near the bottom of the swing: chips, dust and sparks.
+    if (swing > 0.8) {
+        const colors = { 6: "#a4713d", 7: "#c9c2b4", 9: "#c9a24b", 14: "#7d6a4e", 19: "#ffd34d" };
+        ctx.fillStyle = colors[action] || "#ccc";
+        for (let k = 0; k < 2; k++) {
+            const a = seed * 2.1 + k * 2.4 + Math.floor(now / 150);
+            ctx.beginPath();
+            ctx.arc(hx + Math.cos(a) * 1.6, hy + 1.5 + Math.sin(a) * 0.8, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+}
+
 function draw() {
     if (!running) return;
     requestAnimationFrame(draw);
@@ -804,9 +914,20 @@ function draw() {
         const o = elvesStart + e * ELF_STRIDE;
         const pos = elfPosition(o, alpha);
         const action = frame[o + 11], working = frame[o + 13];
+        const flags = frame[o + 8];
+        const hasBow = (flags & 2) !== 0;
+        const huntX = frame[o + 14], huntY = frame[o + 15];
         const busy = working && (action === 6 || action === 7 || action === 8 || action === 9 || action === 14 || action === 19);
-        const x = pos.x;
-        const y = pos.y - (busy ? Math.abs(Math.sin(performance.now() / 140 + e)) * 1.2 : 0);
+        let x = pos.x;
+        let y = pos.y - (busy ? Math.abs(Math.sin(performance.now() / 140 + e)) * 1.2 : 0);
+        if (action === 18 && working && !hasBow && huntX >= 0) {
+            // Melee hunters lunge toward their prey.
+            const dx = huntX * TILE + TILE / 2 - x, dy = huntY * TILE + TILE / 2 - y;
+            const d = Math.hypot(dx, dy) || 1;
+            const lunge = Math.max(0, Math.sin(performance.now() / 180 + e)) * 1.4;
+            x += dx / d * lunge;
+            y += dy / d * lunge;
+        }
         const hue = frame[o + 4], sleeping = frame[o + 5], ageClass = frame[o + 6], selected = frame[o + 7];
         const r = 3.2 * (ageClass === 2 ? 0.55 : ageClass === 1 ? 0.75 : 1);
 
@@ -839,9 +960,15 @@ function draw() {
         ctx.arc(x + r * 0.3, y - r * 2.4, r * 0.3, 0, Math.PI * 2);
         ctx.fill();
 
-        if (frame[o + 8]) {
+        if ((flags & 1) && !busy) {
             ctx.fillStyle = "#777";
             ctx.fillRect(x + r, y, 1.2, 2.5);
+        }
+        if (busy) {
+            drawWorkEffect(action, x, y, r, e);
+        }
+        if (hasBow) {
+            drawBow(x, y, r, action === 18 && working && huntX >= 0, huntX, huntY, e);
         }
         const carried = frame[o + 12];
         if (carried >= 0) {

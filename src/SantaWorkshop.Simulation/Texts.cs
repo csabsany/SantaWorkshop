@@ -18,6 +18,9 @@ public static class Texts
         ["discover"] = ("{0} discovered {1}.", "{0} felfedezte: {1}."),
         ["bake.first"] = ("{0} baked the first cookies in {1}.", "{0} megsütötte az első sütiket itt: „{1}”."),
         ["tool.first"] = ("{0} crafted the first tool by hand.", "{0} kézzel elkészítette az első szerszámot."),
+        ["bow.first"] = ("{0} strung a springy branch and made the first bow. Hunters can now shoot from afar!",
+            "{0} húrt feszített egy ruganyos ágra, és elkészítette az első íjat. A vadászok mostantól messziről is lőhetnek!"),
+        ["bow.crafted"] = ("{0} crafted a bow.", "{0} íjat készített."),
         ["store.first"] = ("{0} stored food in {1} for others to eat.", "{0} ételt tett el itt: „{1}”, hogy mások is ehessenek."),
         ["gift.first"] = ("{0} gave the very first gift, to {1}.", "{0} adta a legelső ajándékot. A megajándékozott: {1}."),
         ["gift"] = ("{0} gave a gift to {1}.", "{0} ajándékot adott neki: {1}."),
@@ -118,7 +121,7 @@ public static class Texts
     private static readonly Dictionary<string, int[]> ElfArguments = new()
     {
         ["ice.first"] = [0], ["ice"] = [0], ["discover.first"] = [0], ["discover"] = [0], ["bake.first"] = [0],
-        ["tool.first"] = [0], ["store.first"] = [0], ["gift.first"] = [0, 1], ["gift"] = [0, 1],
+        ["tool.first"] = [0], ["bow.first"] = [0], ["bow.crafted"] = [0], ["store.first"] = [0], ["gift.first"] = [0, 1], ["gift"] = [0, 1],
         ["share.first"] = [0, 1], ["share"] = [0, 1], ["theft.first"] = [0, 1], ["theft"] = [0, 1],
         ["knowledge.first"] = [0, 1], ["word.first"] = [0], ["word.invented"] = [0], ["word.drift"] = [0],
         ["build.start"] = [0], ["birth.first"] = [0, 1, 2], ["birth.firstFamily"] = [0, 2, 3], ["birth.generation"] = [0],

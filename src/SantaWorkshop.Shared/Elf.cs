@@ -78,6 +78,9 @@ public class Elf
 
     public bool HasTool { get; set; }
 
+    /// <summary>A crafted bow lets the elf hunt prey from several tiles away.</summary>
+    public bool HasBow { get; set; }
+
     public bool KnowsFarming { get; set; }
 
     public bool KnowsHunting { get; set; }

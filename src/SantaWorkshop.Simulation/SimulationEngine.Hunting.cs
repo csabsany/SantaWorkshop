@@ -5,6 +5,7 @@ namespace SantaWorkshop.Simulation;
 /// <summary>
 /// Hunting is discovered, not taught: a hungry, brave elf that gets close to a cornered animal may grab it.
 /// Knowledge spreads by watching; big Vezeró can only be brought down when several hunters attack together.
+/// Hunters who already own a tool can craft a bow at a workshop and then shoot prey from several tiles away.
 /// </summary>
 public sealed partial class SimulationEngine
 {
@@ -151,7 +152,10 @@ public sealed partial class SimulationEngine
         }
 
         KeepBusy(elf);
-        var skill = elf.Skill(Activity.Hunting) + (elf.HasTool ? 0.15 : 0);
+        // Marks the elf as actively engaging prey so the renderer can animate the attack.
+        elf.ActionProgress = 1;
+        var distance = Distance(elf.X, elf.Y, prey.X, prey.Y);
+        var skill = elf.Skill(Activity.Hunting) + (elf.HasTool ? 0.15 : 0) + (elf.HasBow ? 0.25 : 0);
         switch (prey.Kind)
         {
             case AnimalKind.Lokatepe when Chance(0.25 + skill * 0.4):
@@ -161,7 +165,7 @@ public sealed partial class SimulationEngine
                 break;
             case AnimalKind.Vezero:
                 var hunters = World.Elves.Where(e => e.Action == ElfAction.Hunt && e.TargetId == prey.Id
-                                                     && Distance(e.X, e.Y, prey.X, prey.Y) <= 1).ToList();
+                                                     && Distance(e.X, e.Y, prey.X, prey.Y) <= (e.HasBow ? SimConstants.BowRange : 1)).ToList();
                 if (hunters.Count >= 3 && Chance(0.35 + skill * 0.2))
                 {
                     var first = Milestone("first-group-hunt");
@@ -179,7 +183,7 @@ public sealed partial class SimulationEngine
                         Idle(hunter);
                     }
                 }
-                else if (hunters.Count < 3 && Chance(0.12))
+                else if (hunters.Count < 3 && distance <= 1 && Chance(0.12))
                 {
                     // The beast fights back against hunters who come too few.
                     elf.Health -= 0.25;

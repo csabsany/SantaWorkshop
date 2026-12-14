@@ -185,6 +185,7 @@ public static partial class Ui
         ["elf.sociability"] = ("Sociability", "Társasági kedv"),
         ["elf.intelligence"] = ("Intelligence", "Intelligencia"),
         ["elf.carrying"] = ("Carrying", "Nála van"),
+        ["elf.bow"] = ("bow", "íj"),
         ["elf.vocabulary"] = ("Vocabulary ({0} fluent)", "Szókincs ({0} biztos szó)"),
         ["elf.noWords"] = ("No words yet.", "Még nincs szava."),
         ["elf.relationships"] = ("Relationships", "Kapcsolatok"),

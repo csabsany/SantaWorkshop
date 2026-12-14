@@ -12,6 +12,9 @@ public static class SimConstants
     public static int ToddlerAgeDays => Math.Max(4, AdultAgeDays * 10 / 28);
     public const int MaxEvents = 1500;
     public const int VisionRadius = 6;
+
+    /// <summary>How far an elf with a bow can shoot at prey, in tiles.</summary>
+    public const int BowRange = 4;
     public static readonly DateTime Epoch = new(1, 12, 1);
 
     public static readonly string[] Syllables = ["ba", "bo", "ka", "ki", "la", "mi", "ra", "zu"];

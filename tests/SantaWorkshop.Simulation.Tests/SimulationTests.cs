@@ -160,6 +160,45 @@ public class SimulationTests
     }
 
     [Fact]
+    public void Bows_AreCraftedByHunters_AndSurviveSaving()
+    {
+        var engines = new[] { 1, 2, 4 }.Select(seed =>
+        {
+            var engine = RunDays(seed, 60);
+            foreach (var elf in engine.World.Elves.Where(e => !e.IsChild))
+            {
+                elf.KnowsHunting = true;
+                elf.HasTool = true;
+                elf.Skills[Activity.Hunting] = 0.5;
+            }
+
+            var tree = engine.World.Buildings[0];
+            for (var day = 0; day < 150; day++)
+            {
+                if (day % 25 == 0)
+                {
+                    // Keep prey around so hunting stays attractive while bows are crafted.
+                    engine.SpawnLokatepe(tree.X + 6, tree.Y + 6);
+                }
+
+                for (var t = 0; t < SimConstants.TicksPerDay; t++)
+                {
+                    engine.Tick();
+                }
+            }
+
+            return engine;
+        }).ToList();
+
+        var withBow = engines.FirstOrDefault(e => e.World.Elves.Any(elf => elf.HasBow));
+        Assert.NotNull(withBow);
+        Assert.Contains(withBow.World.Events, ev => ev.Key is "bow.first");
+
+        var restored = SaveSerializer.Deserialize(SaveSerializer.Serialize(withBow.World))!;
+        Assert.Contains(restored.Elves, e => e.HasBow);
+    }
+
+    [Fact]
     public void Settings_ShapeNewWorlds_AndSurviveSaving()
     {
         var settings = new SimulationSettings { MapSize = 80, InitialElves = 10 };

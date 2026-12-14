@@ -86,13 +86,17 @@
     @Bar(Ui.T("elf.sociability"), Elf.Personality.Sociability, "trait")
     @Bar(Ui.T("elf.intelligence"), Elf.Personality.Intelligence, "trait")
 
-    @if (Elf.Inventory.Any(i => i.Value > 0) || Elf.HasTool)
+    @if (Elf.Inventory.Any(i => i.Value > 0) || Elf.HasTool || Elf.HasBow)
     {
         <h3>@Ui.T("elf.carrying")</h3>
         <p>
             @if (Elf.HasTool)
             {
                 <span class="chip">🔧 @Ui.Resource(ResourceType.Tool)</span>
+            }
+            @if (Elf.HasBow)
+            {
+                <span class="chip">🏹 @Ui.T("elf.bow")</span>
             }
             @foreach (var (type, count) in Elf.Inventory.Where(i => i.Value > 0))
             {

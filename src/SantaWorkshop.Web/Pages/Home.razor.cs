@@ -24,7 +24,7 @@ public partial class Home
 {
     private const string SaveKey = "santas-workshop-save-v1";
     private const string LanguageKey = "santas-workshop-lang";
-    private const int ElfStride = 14;
+    private const int ElfStride = 16;
     private const int MaxToasts = 4;
 
     private static readonly int[] Speeds = [0, 1, 5, 20, 60];
@@ -318,12 +318,15 @@ public partial class Home
             data[o + 5] = elf.Action == ElfAction.Rest && elf.ActionProgress > 0 ? 1 : 0;
             data[o + 6] = elf.IsToddler ? 2 : elf.IsChild ? 1 : 0;
             data[o + 7] = elf.Id == _selectedElf ? 1 : 0;
-            data[o + 8] = elf.HasTool ? 1 : 0;
+            data[o + 8] = (elf.HasTool ? 1 : 0) + (elf.HasBow ? 2 : 0);
             data[o + 9] = elf.Count(ResourceType.Gift) > 0 ? 1 : 0;
             data[o + 10] = speaking && elf.UtteranceTo is { } to && _elfIndex.TryGetValue(to, out var listener) ? listener : -1;
             data[o + 11] = (int)elf.Action;
             data[o + 12] = elf.Inventory.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).Select(kv => (int)kv.Key).FirstOrDefault(-1);
             data[o + 13] = elf.ActionProgress > 0 ? 1 : 0;
+            var hunting = elf.Action == ElfAction.Hunt && elf.TargetId is not null;
+            data[o + 14] = hunting ? elf.TargetX : -1;
+            data[o + 15] = hunting ? elf.TargetY : -1;
             labels[i] = speaking ? elf.Utterance! + "!" : "";
             if (refreshActivities)
             {

@@ -8,7 +8,7 @@ public sealed partial class SimulationEngine
     {
         ElfAction.Socialize or ElfAction.GiveGift or ElfAction.FollowParent => 1,
         ElfAction.TendAnimal or ElfAction.Defend => 1,
-        ElfAction.Hunt => FindAnimal(elf.TargetId) is null ? 0 : 1,
+        ElfAction.Hunt => FindAnimal(elf.TargetId) is null ? 0 : elf.HasBow ? SimConstants.BowRange : 1,
         ElfAction.Build or ElfAction.Bake or ElfAction.Craft or ElfAction.Deposit => 1,
         ElfAction.SeekFood or ElfAction.Collect => FindBuilding(elf.TargetId) is null ? 0 : 1,
         _ => 0
@@ -675,6 +675,18 @@ public sealed partial class SimulationEngine
 
         workshop.Take(ResourceType.Wood, 3);
         AddSkill(elf, Activity.Crafting, 0.03);
+        if (elf.HasTool && elf.KnowsHunting && !elf.HasBow)
+        {
+            // Hunters who already own a tool bend the next batch of wood into a bow.
+            elf.HasBow = true;
+            var firstBow = Milestone("first-bow");
+            Log(EventCategory.Discovery, firstBow ? EventImportance.Major : EventImportance.Minor,
+                firstBow ? "bow.first" : "bow.crafted", elf.Name);
+            Remember(elf, "Discovery", Guid.Empty, "Made a bow to hunt from afar", 0.5);
+            Idle(elf);
+            return;
+        }
+
         if (!elf.HasTool)
         {
             elf.HasTool = true;
